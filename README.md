@@ -62,6 +62,10 @@ Open `web/index.html` in any browser. Drag in `.md` files or paste markdown text
 - No `pip install`, no virtual environments, no node modules
 - Quick Action and App require macOS; CLI and web app work on any OS
 
+## Tests
+
+Run `make test` to check the converter CLI. The suite uses temporary files and Python's standard library.
+
 ## Project Structure
 
 ```

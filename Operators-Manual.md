@@ -26,7 +26,7 @@ Complete reference for installing, configuring, and using MD2Print.
 ### Prerequisites
 
 - macOS 10.15 or later
-- Python 3.6+ (ships with macOS)
+- Python 3.6+
 - No additional packages or dependencies required
 
 ### Install
@@ -61,7 +61,7 @@ Run `./install.sh` again. It overwrites existing files safely. No data is lost �
 python3 md2print.py <input.md> [options]
 ```
 
-The CLI reads a Markdown file, converts it to print-optimized HTML, writes the output, and (by default) opens it in your browser.
+The CLI reads Markdown, text or HTML, converts it to print-optimized HTML, writes the output, and (by default) opens it in your browser.
 
 ### Output File Naming
 
@@ -75,9 +75,10 @@ The CLI reads a Markdown file, converts it to print-optimized HTML, writes the o
 
 ```
 GENERAL
-  input                 Input .md file (required unless --list-themes)
+  input                 Markdown, text, .html or .htm file (required unless --list-themes)
   -o, --output FILE     Output .html file path
   --theme NAME          Theme: default, ocean, forest, amber, slate
+  --keep-original       Preserve embedded HTML styles instead of applying typography
   --open                Open in browser after conversion (default: yes)
   --no-open             Convert without opening browser
   --list-themes         Print available themes and exit
@@ -164,14 +165,25 @@ open ~/Documents/MD2Print/web/index.html
 open web/index.html
 ```
 
-### Loading Markdown
+### Loading Markdown or HTML
+
+Choose a file with a .md, .markdown, .txt, .html or .htm extension. Uppercase extensions work too. Paste treats plain text as Markdown.
+
+HTML starts in **Apply Theme**. Choose **Keep Original** to retain embedded styles. Pick a theme or edit a text setting to return to print styling. Margins, header and footer choices work in both modes. The light/dark switch changes the controls while the preview shows the document colours.
+
+The offline app blocks external resources. Embed images as data URLs. The HTML importer omits scripts and interactive controls and opens collapsed details. Check the preview for missing images, script-generated charts and unusual layouts. The CLI handles a narrower set of static elements than the browser.
+
+```bash
+python3 md2print.py report.html --theme ocean --margin 0.6
+python3 md2print.py report.html --keep-original -o original.print.html
+```
 
 Three ways to load content:
 
 | Method | How |
 |---|---|
-| **File picker** | Click "Open .md File" in the sidebar |
-| **Drag and drop** | Drag a `.md`, `.txt`, or `.markdown` file onto the preview area |
+| **File picker** | Click "Open Markdown or HTML" in the sidebar |
+| **Drag and drop** | Drag a supported file onto the preview area |
 | **Paste** | Press Cmd+V anywhere (text must be >10 characters) |
 
 **Tip:** Press `Cmd+Shift+.` in the file picker dialog to reveal hidden files (like `.claude/` directories).
@@ -224,9 +236,9 @@ The left sidebar contains all formatting controls. Changes apply instantly to th
 
 ### Page Break Preview
 
-The toggle **"Show page break lines"** draws dashed red lines at US Letter page boundaries, accounting for your current margin settings. This shows exactly where content will break when printed.
+The toggle **"Estimate page breaks"** draws dashed red lines at US Letter page boundaries, accounting for your current margin settings. These lines estimate page breaks. Check the print dialog for the final layout.
 
-The pagination engine automatically:
+The Markdown preview automatically performs these adjustments:
 - Pushes headings to the next page if there isn't room for the heading plus ~3 lines of body text
 - Adds breathing room when headings land too close to the top of a page
 - Keeps code blocks and tables from splitting across pages (when they fit on one page)
@@ -235,14 +247,14 @@ The pagination engine automatically:
 
 Click **Print / Save as PDF** or press **Cmd+P**. The print output uses:
 - Your configured margins via `@page` CSS
-- Fixed-position header and footer (when enabled)
+- Page margin labels in browsers that support them
 - Page-break avoidance for headings, code blocks, and table rows
 
 **Recommended browser print settings:**
 - Paper size: US Letter
 - Margins: Default (let the CSS handle it)
 - Background graphics: ON (for code block backgrounds)
-- Headers and footers: OFF (MD2Print provides its own)
+- In Chrome, turn off browser headers and footers to use the app’s page labels. In Safari, turn them on for browser-provided labels and page numbers.
 
 ---
 
@@ -382,6 +394,8 @@ The web app adds an **intelligent pagination engine** that goes further:
 | Footer left | `none`, `date` | `date` (MM-DD-YYYY format) |
 | Footer right | `none`, `pagenum` | `pagenum` |
 
+The table shows CLI defaults. The web app starts with both footer slots off. Custom margin labels and logos require a browser that supports page margin boxes, such as Chrome.
+
 ### Logo
 
 To add a logo to the header:
@@ -411,7 +425,7 @@ In the web app, set all four dropdowns to "None".
 
 ### Supported Syntax
 
-The CLI uses a **built-in pure-Python parser** (no dependencies). The web app uses **marked.js** (loaded from CDN). Both handle standard Markdown and most GFM extensions.
+The CLI uses a **built-in pure-Python parser** (no dependencies). The web app uses **marked.js** (included offline). Both handle standard Markdown and most GFM extensions.
 
 | Element | Syntax | Both parsers |
 |---|---|---|
@@ -451,30 +465,11 @@ Code blocks containing box-drawing characters (`┌ ┐ └ ┘ │ ─` etc.) o
 
 ### How It Works
 
-1. Select one or more `.md`, `.txt`, or `.markdown` files in Finder
-2. Right-click → **Quick Actions** → **Convert to Print HTML**
-3. The Quick Action runs `md2print.py --no-open` on each selected file
-4. Each generated `.print.html` file opens in your default browser
-5. Press Cmd+P to print or save as PDF
+1. Select Markdown, text or HTML files in Finder.
+2. Choose **Quick Actions → Convert to Print HTML**.
+3. Adjust settings in the browser and press **Cmd+P**.
 
-### Supported File Types
-
-The Quick Action accepts files with these UTI types:
-- `net.daringfireball.markdown` (.md, .markdown)
-- `public.plain-text` (.txt)
-- `public.text`
-
-### Output Location
-
-Output files are created alongside the input files:
-```
-~/Documents/notes.md  →  ~/Documents/notes.print.html
-~/Desktop/report.md   →  ~/Desktop/report.print.html
-```
-
-### Theme
-
-The Quick Action uses the **default** theme. To use a different theme, use the CLI or web app instead.
+The service uses `web/launch.py` to make a private temporary HTML copy per file. These copies contain the original text and may persist until temporary files are cleared. No converted file is placed beside the original. Use the CLI for a permanent HTML file. Browser storage for local files varies, so use theme export/import to move your saved presets between windows if needed.
 
 ---
 
@@ -511,7 +506,8 @@ The installer generates a custom blue icon with "MD / → HTML / PRINT" text usi
 ~/Documents/MD2Print/
   ├── md2print.py                      CLI tool
   └── web/
-      └── index.html                   Web app
+      ├── index.html                   Web app
+      └── launch.py                    Finder launcher
 
 ~/Library/Services/
   └── Convert to Print HTML.workflow/  Finder Quick Action
@@ -534,7 +530,7 @@ The installer generates a custom blue icon with "MD / → HTML / PRINT" text usi
 
 ### Generated Files
 
-When converting via CLI or Quick Action, output files are created next to the input:
+When converting via CLI, output files are created next to the input:
 
 ```
 /path/to/document.md  →  /path/to/document.print.html
@@ -571,16 +567,16 @@ If this fails with "python3: command not found", ensure Python 3 is installed:
 python3 --version
 ```
 
-### Web app won't load .md files
+### Web app cannot open a file
 
 **"File picker won't show my files"** — Press `Cmd+Shift+.` in the file dialog to reveal hidden files and directories.
 
-**Drag and drop doesn't work** — Ensure the file has a `.md`, `.markdown`, or `.txt` extension.
+**Drag and drop doesn't work** — Ensure the file has a .md, .markdown, .txt, .htm or .html extension.
 
 ### Print output doesn't match preview
 
 - Ensure **Background graphics** is enabled in the browser print dialog
-- Set browser **Headers and footers** to OFF (use MD2Print's own)
+- Use the browser header and footer settings in section 3
 - Set browser margins to **Default** (the CSS `@page` rule handles margins)
 
 ### Code blocks are cut off

@@ -1,0 +1,137 @@
+// Optional integration tests. Run from the repo with Playwright and Poppler.
+const {chromium, webkit} = require('playwright');
+const assert = require('node:assert/strict');
+const {execFileSync} = require('node:child_process');
+const {mkdirSync, readFileSync, writeFileSync} = require('node:fs');
+const {resolve} = require('node:path');
+const {pathToFileURL} = require('node:url');
+const out = resolve('outputs/browser');
+mkdirSync(out, {recursive:true});
+const url = path => pathToFileURL(resolve(path)).href;
+const run = (cmd,...args)=>execFileSync(cmd,args,{encoding:'utf8'});
+const rows = Array.from({length:160}, (_,i)=>'ROW-'+String(i+1).padStart(3,'0'));
+const sample = `<!doctype html><html><head><style>
+:root{--accent:#8039bc} body {background:#182330;color:#fff}
+#panel {display:none!important} h1{color:var(--accent)!important}
+@page {margin:2in} td{padding:5px}
+</style></head><body><h1>First marker</h1><p style="color:red">Keep **literal**</p>
+<script>window.bad=1</script><img src="missing.png" alt="Map" onerror="window.bad=2">
+<img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==">
+<svg viewBox="0 0 100 10" width="100"><circle cx="5" cy="5" r="4" fill="orange"/></svg>
+<table>${rows.map(x=>'<tr><td>'+x+'</td><td>parts</td></tr>').join('')}</table>
+<p>Last marker</p></body></html>`;
+const input = out + '/Report.HTML';
+writeFileSync(input, sample);
+const generated = out + '/finder.html';
+run('python3','-B','-c',`from web import launch
+from unittest.mock import patch
+import sys,shutil
+with patch.object(launch.subprocess, 'run') as job:
+    launch.launch_file(sys.argv[1])
+shutil.move(job.call_args[0][0][-1],sys.argv[2])`,input,generated);
+const cli = out + '/Report.print.html';
+run('python3','-B','md2print.py',input,'--theme','forest','--no-open');
+const guide = out+'/Guide.print.html';
+run('python3','-B','md2print.py','examples/Guide-Lessons1.md','--theme','ocean','--no-open','-o',guide);
+
+async function pdf(page, name, label) {
+  const path = out+'/'+name+'.pdf';
+  await page.pdf({path,preferCSSPageSize:true,printBackground:true});
+  const text = run('pdftotext','-layout',path,'-');
+  const pages = text.split('\f').filter(s=>s.trim());
+  assert(pages.length > 1);
+  assert.deepEqual(text.match(/ROW-\d+/g),rows);
+  assert(text.includes('First marker') && text.includes('Last marker') && text.includes('**literal**'));
+  assert(!text.includes('Print / Save as PDF'));
+  for (const [index, sheet] of pages.entries()) {
+    assert(sheet.includes('Page '+(index+1)+' of '+pages.length), 'missing page number '+(index+1));
+    assert.equal(sheet.split(label).length,2,'filename count on page '+(index+1));
+    assert(sheet.includes('Date:'),'missing date');
+  }
+  const bbox = run('pdftotext','-bbox',path,'-');
+  const first = bbox.match(/xMin="([.\d]+)"[^>]*>First<\/word>/);
+  assert(first && Math.abs(Number(first[1])-(name==='cli'?36:54)) < 2,first?.[0]);
+  console.log(name, pages.length,'pages,',rows.length,'rows in order, labels and left margin verified');
+}
+
+async function check(engine) {
+  const browser=await engine.launch();
+  try {
+    const page=await browser.newPage({viewport:{width:1350,height:950}});
+    page.setDefaultTimeout(5000);
+    const errors=[], requests=[];
+    page.on('pageerror',err=>errors.push(err.message));
+    page.on('request',req=>{if(/^https?:/.test(req.url())) requests.push(req.url())});
+    await page.route(/^https?:/, route => route.abort());
+    await page.goto(url('web/index.html'));
+    const heading=page.locator('#html-preview h1').first();
+    const colour=()=>heading.evaluate(el=>getComputedStyle(el).color);
+    const initialMode = await page.innerText('#modeSwitch');
+    await page.click('#modeSwitch');
+    await page.reload();
+    assert.notEqual(await page.innerText('#modeSwitch'), initialMode);
+    await page.setInputFiles('#fileInput',input);
+    await heading.waitFor();
+    assert.equal(await heading.innerText(),'First marker');
+    assert.match(await page.innerText('#loadMessage'),/Missing image/);
+    assert.equal(await page.locator('#html-preview svg circle').count(),1);
+    assert.equal(await page.locator('#html-preview img').evaluate(e=>e.naturalWidth),1);
+    await page.fill('#marginLeft','0.75');
+    await page.selectOption('#footerLeft','date');
+    await page.selectOption('#footerRight','pagenum');
+    for (const [theme, rgb] of Object.entries({
+      'Default':'26, 26, 46','Ocean Blue':'30, 58, 95','Warm Amber':'124, 74, 3',
+      'Slate Gray':'26, 32, 44','Forest Green':'27, 67, 50'
+    })) {
+      await page.locator('.theme-chip',{hasText:theme}).click();
+      assert.equal(await colour(), 'rgb('+rgb+')');
+    }
+    assert.equal(await colour(),'rgb(27, 67, 50)');
+    assert.equal(await page.inputValue('#marginLeft'),'0.75');
+    if (engine===chromium) await pdf(page,'themed','Report.HTML');
+    await page.selectOption('#htmlMode','original');
+    assert.equal(await colour(),'rgb(128, 57, 188)');
+    assert(await page.isVisible('#panel'));
+    assert.equal(await page.evaluate(()=>window.bad),undefined);
+    if (engine===chromium) await pdf(page,'original','Report.HTML');
+    await page.selectOption('#htmlMode','theme');
+    await page.fill('#h1Color','#123456');
+    page.once('dialog', d=>d.accept('Custom test'));
+    await page.getByText('Save as Theme',{exact:true}).click();
+    await page.locator('.theme-chip',{hasText:'Default'}).click();
+    await page.locator('.theme-chip',{hasText:'Custom test'}).click();
+    assert.equal(await colour(),'rgb(18, 52, 86)');
+    await page.selectOption('#htmlMode','original');
+    await page.fill('#bodySize','15');
+    assert.equal(await page.inputValue('#htmlMode'),'theme');
+    assert.equal(await page.locator('#html-preview p').first().evaluate(el=>getComputedStyle(el).fontSize),'20px');
+    await page.evaluate(()=>{
+      const transfer = new DataTransfer();
+      transfer.items.add(new File(['<h1>Dropped</h1><p>ok</p>'],'drop.HTM',{type:'text/html'}));
+      document.querySelector('#preview-wrap').dispatchEvent(new DragEvent('drop',{dataTransfer:transfer}));
+    });
+    await page.locator('#html-preview h1',{hasText:'Dropped'}).waitFor();
+    await page.setInputFiles('#fileInput',{name:'empty.html',mimeType:'text/html',buffer:Buffer.from(' ')});
+    await page.locator('#loadMessage',{hasText:'empty'}).waitFor();
+    assert.equal(await heading.innerText(),'Dropped');
+    await page.setInputFiles('#fileInput',guide);
+    await page.locator('#html-preview h1',{hasText:'Persistence Guide'}).first().waitFor();
+    assert.equal(await page.locator('#html-preview .print-header').count(),0);
+    await page.setInputFiles('#fileInput','examples/Guide-Lessons1.md');
+    await page.locator('#doc-content h1').first().waitFor();
+    assert.equal(await page.isVisible('#htmlMode'),false);
+    await page.goto(url(generated));
+    await heading.waitFor();
+    assert.equal(await heading.innerText(),'First marker');
+    assert.equal(await page.evaluate(()=>window.bad),undefined);
+    await page.screenshot({path:out+'/'+engine.name()+'.png'});
+    await page.goto(url(cli));
+    assert.equal(await page.locator('h1').innerText(),'First marker');
+    if(engine===chromium) await pdf(page,'cli','Report.HTML');
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(requests,[]);
+    assert.equal(readFileSync(input,'utf8'),sample);
+    console.log(engine.name(), browser.version(), 'offline picker, 5 presets, custom theme, original, margins, diagram, image, drop, empty file, guide, Markdown, Finder payload, CLI, dark mode persistence and unchanged source verified');
+  } finally { await browser.close(); }
+}
+(async()=>{for(const engine of [chromium,webkit]) await check(engine)})().catch(e=>{console.error(e);process.exitCode=1});

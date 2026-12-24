@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-md2print — Convert Markdown files to print-optimized HTML.
+md2print — Convert Markdown and HTML files to print-optimized HTML.
 
 Usage:
   python3 md2print.py input.md                          # Default theme, opens in browser
@@ -14,8 +14,10 @@ Output HTML opens in default browser for Cmd+P printing.
 """
 
 import argparse
+import base64
+import json
+from html.parser import HTMLParser
 import html
-import os
 import re
 import sys
 import webbrowser
@@ -97,6 +99,104 @@ THEMES = {
 # ============================================================
 #  MARKDOWN → HTML CONVERTER (pure Python, no dependencies)
 # ============================================================
+class PrintDocument(HTMLParser):
+    """Rebuild static document elements. Never emit raw input tags or event handlers."""
+
+    TAGS = set("""a abbr address article aside b bdi bdo blockquote br caption cite code col
+        colgroup data dd del details dfn div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6
+        header hgroup hr i img ins kbd li main mark nav ol p pre q rp rt ruby s samp section
+        small span strong sub summary sup table tbody td tfoot th thead time tr u ul var wbr
+        svg g path circle ellipse line polyline polygon rect text tspan defs symbol use image
+        title desc marker pattern lineargradient radialgradient stop clippath mask""".split())
+    ATTRS = set("""alt colspan rowspan scope headers start reversed type value datetime title lang dir
+        open viewbox preserveaspectratio x y x1 y1 x2 y2 dx dy cx cy r rx ry d points transform
+        fill fill-rule fill-opacity stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray
+        stroke-opacity opacity text-anchor dominant-baseline marker-end marker-start markerwidth
+        markerheight orient refx refy offset stop-color stop-opacity clip-path mask""".split())
+
+    def __init__(self, original):
+        super().__init__()
+        self.original = original
+        self.skip = []
+        self.parts = []
+        self.styles = []
+        self.warnings = set()
+        self.svg = 0
+        self.body_attrs = ''
+        self.in_style = False
+
+    def handle_starttag(self, tag, attrs):
+        if self.skip:
+            if tag == self.skip[-1]:
+                self.skip.append(tag)
+            return
+        values = dict(attrs)
+        if tag == 'script':
+            self.warnings.add('Scripts disabled. Interactive content may be missing.')
+        if tag == 'link' and 'stylesheet' in (values.get('rel') or ''):
+            self.warnings.add('External stylesheets are disabled.')
+        if (tag in ('script', 'iframe', 'object', 'template', 'button', 'select', 'textarea')
+                or (tag == 'title' and not self.svg)
+                or (tag == 'div' and values.get('class') in ('print-header', 'print-footer'))):
+            self.skip.append(tag)
+            return
+        if tag == 'style':
+            self.in_style = True
+            return
+        if tag == 'svg':
+            self.svg += 1
+        if tag not in self.TAGS and tag != 'body':
+            return
+        safe = []
+        for name, value in attrs:
+            value = value or ''
+            if name in ('src', 'href', 'xlink:href'):
+                if tag in ('img', 'image') and value.lower().startswith('data:image/'):
+                    pass
+                elif tag in ('a', 'use') and value.startswith('#'):
+                    pass
+                elif tag == 'a' and re.match(r'https?://', value, re.I):
+                    pass
+                else:
+                    if tag in ('img', 'image', 'use'):
+                        self.warnings.add('Only embedded images are available offline.')
+                    continue
+            elif name in ('class', 'style', 'width', 'height', 'id', 'bgcolor', 'color'):
+                if not self.original and not self.svg and tag != 'img' and name != 'id':
+                    continue
+            elif name not in self.ATTRS:
+                continue
+            safe.append(f' {name}="{html.escape(value, quote=True)}"')
+        if tag == 'details' and 'open' not in values:
+            safe.append(' open')
+        if tag == 'body':
+            self.body_attrs = ''.join(safe)
+            return
+        self.parts.append(f"<{tag}{''.join(safe)}>")
+
+    def handle_endtag(self, tag):
+        if self.skip:
+            if self.skip[-1] == tag:
+                self.skip.pop()
+            return
+        if tag == 'style':
+            self.in_style = False
+        if tag == 'svg' and self.svg:
+            self.svg -= 1
+        if tag in self.TAGS and tag not in ('img', 'col', 'br', 'wbr', 'hr'):
+            self.parts.append(f'</{tag}>')
+
+    def handle_data(self, data):
+        if self.skip:
+            return
+        if self.in_style:
+            if self.original or self.svg:
+                # Never allow a style end tag to be created by serialization.
+                self.styles.append(data.replace('<', r'\3c '))
+        else:
+            self.parts.append(html.escape(data, quote=False))
+
+
 def md_to_html(md_text: str) -> str:
     """Convert markdown to HTML. Handles headings, code blocks, tables,
     lists, bold, italic, inline code, links, images, blockquotes, and hr."""
@@ -235,6 +335,9 @@ def md_to_html(md_text: str) -> str:
               not ('|' in lines[i] and i + 1 < len(lines) and '---' in lines[i+1]):
             para_lines.append(lines[i])
             i += 1
+        if not para_lines:  # A literal leading # is not necessarily a heading.
+            para_lines.append(line)
+            i += 1
         out.append(f'<p>{inline(" ".join(para_lines))}</p>')
 
     close_list()
@@ -247,30 +350,58 @@ def md_to_html(md_text: str) -> str:
 def build_html(body_html: str, theme: dict, filename: str,
                header_left: str = "none", header_right: str = "filename",
                footer_left: str = "date", footer_right: str = "pagenum",
-               logo_path: str = None) -> str:
+               logo_path: str = None, document=None) -> str:
 
     t = theme
+    original = document is not None and document.original
+    body_attrs = document.body_attrs if document else ''
+    styles = '\n'.join(document.styles) if document else ''
+    policy = """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">""" if document else ''
     now = datetime.now()
     date_str = now.strftime("%m-%d-%Y")
 
     # Header content
-    hl_html = ""
+    encoded = None
     if header_left == "logo" and logo_path:
-        hl_html = f'<img src="file://{os.path.abspath(logo_path)}" alt="Logo" style="height:18px;">'
+        encoded = base64.b64encode(Path(logo_path).read_bytes()).decode("ascii")
 
     hr_html = filename if header_right == "filename" else ""
     fl_html = f"Date: {date_str}" if footer_left == "date" else ""
-    fr_html = "Page" if footer_right == "pagenum" else ""
-
-    show_header = header_left != "none" or header_right != "none"
-    show_footer = footer_left != "none" or footer_right != "none"
+    boxes = []
+    if footer_right == "pagenum":
+        boxes.append('@bottom-right {content:"Page " counter(page) " of " counter(pages);font:9pt sans-serif}')
+    for position, label in (('top-right', hr_html), ('bottom-left', fl_html)):
+        if label:
+            quoted = json.dumps(label, ensure_ascii=False).replace('<', r'\3c ')
+            boxes.append(f'@{position} {{content:{quoted};font:9pt sans-serif}}')
+    if encoded:
+        boxes.append('@top-left {content:" ";background:url(data:image/png;base64,' + encoded + ') left center / auto 18px no-repeat}')
 
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+{policy}
 <title>{html.escape(filename)}</title>
 <style>
+{styles}
+</style>
+<style>
+body {{ overflow-wrap:anywhere }}
+img,svg {{max-width:100%}}
+@media print {{
+  body {{margin:0!important; padding:0!important}}
+  pre {{white-space:pre-wrap!important;overflow-wrap:anywhere}}
+  img,svg,pre,tr,li {{break-inside:avoid}}
+  * {{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+}}
+@page {{
+  size: letter;
+  margin: {t['margin_top']}in {t['margin_right']}in {t['margin_bottom']}in {t['margin_left']}in;
+  {' '.join(boxes)}
+}}
+</style>
+<style media="{'not all' if original else 'all'}">
 /* Reset */
 *, *::before, *::after {{ box-sizing: border-box; }}
 body {{
@@ -279,12 +410,6 @@ body {{
   font-size: {t['body_size']}pt;
   color: {t['body_color']};
   line-height: {t['body_line_height']};
-}}
-
-/* Page setup */
-@page {{
-  size: letter;
-  margin: {t['margin_top']}in {t['margin_right']}in {t['margin_bottom']}in {t['margin_left']}in;
 }}
 
 /* Content wrapper */
@@ -376,50 +501,17 @@ blockquote {{
 img {{ max-width: 100%; }}
 a {{ color: {t['h2_color']}; }}
 
-/* Print header/footer */
-.print-header, .print-footer {{
-  position: fixed;
-  left: 0; right: 0;
-  font-size: 9px; color: #888;
-  padding: 0 0.1in;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-family: {t['body_font']};
-}}
-.print-header {{
-  top: 0;
-  height: 0.35in;
-  border-bottom: 1px solid #ddd;
-  {"display: flex;" if show_header else "display: none;"}
-}}
-.print-footer {{
-  bottom: 0;
-  height: 0.3in;
-  border-top: 1px solid #ddd;
-  {"display: flex;" if show_footer else "display: none;"}
-}}
-.print-header img {{ height: 16px; }}
-
 /* Break control */
 h1, h2, h3 {{ page-break-after: avoid; }}
 tr {{ page-break-inside: avoid; }}
 
 @media screen {{
   body {{ padding: 0.5in; max-width: 8.5in; margin: 0 auto; background: #fff; }}
-  .print-header, .print-footer {{ display: none; }}
+
 }}
 </style>
 </head>
-<body>
-<div class="print-header">
-  <span>{hl_html}</span>
-  <span>{html.escape(hr_html)}</span>
-</div>
-<div class="print-footer">
-  <span>{html.escape(fl_html)}</span>
-  <span>{html.escape(fr_html)}</span>
-</div>
+<body{body_attrs}>
 <div id="content">
 {body_html}
 </div>
@@ -432,7 +524,7 @@ tr {{ page-break-inside: avoid; }}
 # ============================================================
 def main():
     parser = argparse.ArgumentParser(
-        description="MD2Print — Convert Markdown to print-optimized HTML",
+        description="MD2Print — Convert Markdown or HTML to print-optimized HTML",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -445,7 +537,8 @@ Examples:
 Themes: default, ocean, forest, amber, slate
         """
     )
-    parser.add_argument("input", nargs="?", help="Input .md file")
+    parser.add_argument("input", nargs="?", help="Input Markdown, text or HTML file")
+    parser.add_argument("--keep-original", action="store_true", help="Keep embedded HTML styles and apply page settings")
     parser.add_argument("-o", "--output", help="Output .html file (default: <input>.print.html)")
     parser.add_argument("--theme", default="default", help="Theme name (default, ocean, forest, amber, slate)")
     parser.add_argument("--open", action="store_true", default=True, help="Open in browser (default: yes)")
@@ -475,6 +568,8 @@ Themes: default, ocean, forest, amber, slate
 
     args = parser.parse_args()
 
+    if args.header_left == 'logo' and not args.logo:
+        parser.error('--header-left logo requires --logo')
     if args.list_themes:
         print("Available themes:")
         for name, t in THEMES.items():
@@ -515,29 +610,42 @@ Themes: default, ocean, forest, amber, slate
         print(f"File not found: {args.input}")
         sys.exit(1)
 
-    md_text = input_path.read_text(encoding='utf-8')
+    output_path = Path(args.output) if args.output else input_path.with_suffix('.print.html')
+    if output_path.resolve() == input_path.resolve() or (output_path.exists() and output_path.samefile(input_path)):
+        parser.error("Output would overwrite the input file")
+    md_text = input_path.read_text(encoding='utf-8-sig')
     filename = input_path.name
 
     # Convert
-    body_html = md_to_html(md_text)
+    if not md_text.strip():
+        parser.error("The input file is empty")
+    document = None
+    if input_path.suffix.lower() in ('.html', '.htm'):
+        document = PrintDocument(args.keep_original)
+        document.feed(md_text)
+        document.close()
+        for warning in sorted(document.warnings):
+            print(warning, file=sys.stderr)
+        body_html = ''.join(document.parts)
+        if not body_html.strip():
+            parser.error("No static HTML content to print")
+    elif args.keep_original:
+        parser.error("--keep-original requires an HTML input")
+    else:
+        body_html = md_to_html(md_text)
     full_html = build_html(
         body_html, theme, filename,
         header_left=args.header_left, header_right=args.header_right,
         footer_left=args.footer_left, footer_right=args.footer_right,
-        logo_path=args.logo
+        logo_path=args.logo, document=document
     )
-
-    # Output
-    if args.output:
-        output_path = Path(args.output)
-    else:
-        output_path = input_path.with_suffix('.print.html')
 
     output_path.write_text(full_html, encoding='utf-8')
     print(f"Generated: {output_path}")
 
     if not args.no_open:
-        webbrowser.open(f"file://{output_path.resolve()}")
+        if not webbrowser.open(output_path.resolve().as_uri()):
+            sys.exit(f"Could not open the browser. Output saved at {output_path}")
         print("Opened in browser. Use Cmd+P to print or save as PDF.")
 
 

@@ -5,7 +5,7 @@
 #  Installs everything on a fresh Mac:
 #    1. CLI tool   → ~/Documents/MD2Print/md2print.py
 #    2. Web app    → ~/Documents/MD2Print/web/index.html
-#    3. Quick Action → right-click .md files in Finder →
+#    3. Quick Action → right-click Markdown or HTML files in Finder →
 #       "Convert to Print HTML" (single or multi-select)
 #    4. App icon   → /Applications/MD2Print.app
 #       (double-click or drag to Dock to launch web app)
@@ -15,7 +15,7 @@
 #
 #  After running:
 #    • Double-click MD2Print in /Applications (or Dock)
-#    • Right-click .md file(s) in Finder →
+#    • Right-click Markdown or HTML file(s) in Finder →
 #      Quick Actions → "Convert to Print HTML"
 #    • CLI: python3 ~/Documents/MD2Print/md2print.py <file.md>
 # ============================================================
@@ -49,13 +49,17 @@ if [ -f "$SCRIPT_DIR/web/index.html" ]; then
   cp "$SCRIPT_DIR/web/index.html" "$MD2PRINT_DIR/web/index.html"
   echo "  Copied web/index.html → $MD2PRINT_DIR/web/"
 else
-  echo "  WARNING: web/index.html not found — web app skipped"
+  echo "  ERROR: Missing web/index.html"
+  exit 1
 fi
 
 if [ -f "$SCRIPT_DIR/web/launch.py" ]; then
   cp "$SCRIPT_DIR/web/launch.py" "$MD2PRINT_DIR/web/launch.py"
   chmod +x "$MD2PRINT_DIR/web/launch.py"
   echo "  Copied web/launch.py  → $MD2PRINT_DIR/web/"
+else
+  echo "  ERROR: Missing web/launch.py"
+  exit 1
 fi
 
 # 3. Create the Quick Action (Automator workflow)
@@ -66,7 +70,7 @@ mkdir -p "$SERVICES_DIR"
 [ -d "$WORKFLOW_PATH" ] && rm -rf "$WORKFLOW_PATH"
 mkdir -p "$WORKFLOW_PATH/Contents"
 
-# document.wflow — Automator workflow that runs md2print.py on each file
+# document.wflow — Automator workflow that opens the formatter with the selected files
 cat > "$WORKFLOW_PATH/Contents/document.wflow" << 'WFLOW_EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -131,15 +135,14 @@ cat > "$WORKFLOW_PATH/Contents/document.wflow" << 'WFLOW_EOF'
 				<key>ActionParameters</key>
 				<dict>
 					<key>COMMAND_STRING</key>
-					<string>export HOME="$HOME"
-LAUNCH="$HOME/Documents/MD2Print/web/launch.py"
-if [ ! -f "$LAUNCH" ]; then
-    osascript -e "display dialog \"MD2Print not found at $LAUNCH\" buttons {\"OK\"}"
+					<string>LAUNCH="$HOME/Documents/MD2Print/web/launch.py"
+if ! result=$(/usr/bin/python3 "$LAUNCH" "$@" 2&gt;&amp;1); then
+    /usr/bin/osascript - "$result" &lt;&lt;'DIALOG'
+on run arguments
+    display dialog (item 1 of arguments) with title "MD2Print" buttons {"OK"}
+end run
+DIALOG
     exit 1
-fi
-/usr/bin/python3 "$LAUNCH" "$@" 2>/tmp/md2print_error.log
-if [ $? -ne 0 ]; then
-    osascript -e "display dialog \"Error: $(cat /tmp/md2print_error.log)\" buttons {\"OK\"}"
 fi
 </string>
 					<key>CheckedForUserDefaultShell</key>
@@ -377,9 +380,9 @@ echo "     Double-click MD2Print in /Applications"
 echo "     (drag to Dock for one-click access)"
 echo ""
 echo "  2. QUICK ACTION (Finder)"
-echo "     Select one or more .md files → right-click →"
+echo "     Select Markdown or HTML files → right-click →"
 echo "     Quick Actions → 'Convert to Print HTML'"
-echo "     Each file converts and opens as print-ready HTML."
+echo "     Each file opens in its own formatting window."
 echo ""
 echo "  3. CLI"
 echo "     python3 ~/Documents/MD2Print/md2print.py notes.md"
@@ -388,5 +391,5 @@ echo "     python3 ~/Documents/MD2Print/md2print.py --list-themes"
 echo ""
 echo "  4. WEB APP (direct)"
 echo "     open ~/Documents/MD2Print/web/index.html"
-echo "     Drop .md files into the browser for live-preview formatting."
+echo "     Drop Markdown or HTML files into the browser for live-preview formatting."
 echo ""

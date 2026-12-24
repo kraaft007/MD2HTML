@@ -1,8 +1,16 @@
 # MD2Print
 
-Convert Markdown files to print-optimized HTML with themes, page headers/footers, and intelligent pagination.
+Format Markdown, text and static HTML for printing or saving as PDF.
 
-**Zero dependencies.** Pure Python CLI + standalone browser GUI. Works on any Mac out of the box.
+Open **web/index.html** directly or launch **MD2Print**. Choose **Open Markdown or HTML** or drop a file on the preview. The browser app works offline. The command-line converter uses the Python standard library.
+
+## Printing an HTML file
+
+- **Apply Theme** starts with print-friendly text. Pick a preset or adjust fonts, spacing and colours. For HTML, changing themes keeps your margins and page labels.
+- **Keep Original** uses the file’s embedded styles. Switch back at any time. Changing a text control also returns to Apply Theme.
+- **Print / Save as PDF** opens the print dialog. Use Letter paper. Chrome supports the custom page labels. In Safari enable the browser’s own headers and footers for page numbers. The on-screen lines are estimates.
+
+Scripts and external loads are disabled for HTML imports. Use embedded images or static diagrams. A chart drawn by JavaScript may be absent. The source file is left intact.
 
 ## Quick Start
 
@@ -30,11 +38,13 @@ Double-click **MD2Print** in `/Applications` to launch the web app. Drag it to y
 
 ### 2. Quick Action (Finder)
 
-Select one or more `.md`, `.txt`, or `.markdown` files in Finder, right-click, and choose **Quick Actions > Convert to Print HTML**. Each file is converted and opened in your browser, ready for Cmd+P.
+Select one or more Markdown, text, `.html` or `.htm` files in Finder, right-click, and choose **Quick Actions > Convert to Print HTML**. Each file opens in an independent formatter window.
 
 ### 3. Command Line
 
 ```bash
+python3 md2print.py report.html --theme forest       # Restyle as report.print.html
+python3 md2print.py report.htm --keep-original --margin 0.75
 python3 md2print.py notes.md                          # Default theme, opens browser
 python3 md2print.py notes.md --theme ocean             # Ocean Blue theme
 python3 md2print.py notes.md -o report.html            # Save to specific file
@@ -44,7 +54,7 @@ python3 md2print.py --list-themes                      # Show all themes
 
 ### 4. Web App (Drag & Drop)
 
-Open `web/index.html` in any browser. Drag in `.md` files or paste markdown text. Customize fonts, colors, margins, and headers/footers in real time. Print with Cmd+P.
+Open `web/index.html` in any browser. Drag in Markdown, text or HTML files or paste markdown text. Customize fonts, colors, margins, and headers/footers in real time. Print with Cmd+P.
 
 ## Built-in Themes
 
@@ -58,13 +68,13 @@ Open `web/index.html` in any browser. Drag in `.md` files or paste markdown text
 
 ## Requirements
 
-- **macOS** with Python 3.6+ (ships with macOS)
+- **macOS** with Python 3.6+ for the installer and CLI
 - No `pip install`, no virtual environments, no node modules
 - Quick Action and App require macOS; CLI and web app work on any OS
 
 ## Tests
 
-Run `make test` to check the converter CLI. The suite uses temporary files and Python's standard library.
+Run `make test` to check the converter CLI. The suite uses temporary files and Python's standard library. For optional browser checks, run `node tests/browser.cjs` with Playwright (Chromium and WebKit) and Poppler’s `pdftotext` installed. The test writes sample PDFs under `outputs/browser/`.
 
 ## Project Structure
 
@@ -85,4 +95,4 @@ See [Operators Manual](Operators-Manual.md) for the full reference: all CLI flag
 
 ## License
 
-MIT
+MIT. The standalone app embeds Marked 12.0.1 and DOMPurify 3.5.2. See [third-party licences](web/vendor/).

@@ -64,6 +64,15 @@ class HtmlInput(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.file.read_text(), '<p>Original</p>')
 
+    def test_finder_native(self):
+        app = Path(self.file.parent) / 'MD2Print.app'
+        executable = app / 'Contents/MacOS/MD2Print'
+        executable.parent.mkdir(parents=True)
+        executable.touch()
+        with patch.object(launch, 'APP', app), patch.object(launch.subprocess, 'run') as run:
+            launch.launch_selection(self.file)
+            run.assert_called_once_with(['/usr/bin/open', '-a', str(app), str(self.file)], check=True)
+
     def test_finder(self):
         with patch.object(launch.subprocess, 'run') as run:
             launch.launch_file(str(self.file))

@@ -2,13 +2,14 @@
 
 Format Markdown, text and static HTML for printing or saving as PDF.
 
-Open **web/index.html** directly or launch **MD2Print**. Choose **Open Markdown or HTML** or drop a file on the preview. The browser app works offline. The command-line converter uses the Python standard library.
+Launch **MD2Print.app** for a live PDF preview on your Mac. Open **web/index.html** for the browser version. Choose **Open Markdown or HTML** or drop a file on the preview. The browser app works offline. The command-line converter uses the Python standard library.
 
 ## Printing an HTML file
 
 - **Apply Theme** starts with print-friendly text. Pick a preset or adjust fonts, spacing and colours. For HTML, changing themes keeps your margins and page labels.
 - **Keep Original** uses the file’s embedded styles. Switch back at any time. Changing a text control also returns to Apply Theme.
-- **Print / Save as PDF** opens the print dialog. Use Letter paper. Chrome supports the custom page labels. In Safari enable the browser’s own headers and footers for page numbers. The on-screen lines are estimates.
+- **Mac app** · Scroll through the actual US Letter pages, jump with **Previous** and **Next**, or choose **Fit Page** or **Width**. After each edit, wait for the page count to return. **Save PDF** (⌘S) writes the displayed PDF. **Print** (⌘P) sends that same document to the print dialog. Printer scaling and paper settings can affect the physical output.
+- **Browser** · The editor is continuous. Click **Print Preview** or press ⌘P for the browser’s paginated view. Use Letter paper. Chrome supports custom page labels. Safari can add its own headers and footers.
 
 MD2Print skips scripts in imported files and blocks external loads. The original file stays intact. Embed images and export Mermaid diagrams as inline SVG before importing. Diagrams that need JavaScript to draw them may be absent.
 
@@ -36,7 +37,7 @@ The installer sets up everything on your Mac in one step:
 
 ### 1. App Icon
 
-Double-click **MD2Print** in `/Applications` to launch the web app. Drag it to your Dock for one-click access.
+Double-click **MD2Print** in `/Applications` to open the Mac app. Its presets are stored separately from Safari. Use **Export JSON** and **Import JSON** to transfer custom themes. Drag it to your Dock for one-click access.
 
 ### 2. Quick Action (Finder)
 
@@ -70,19 +71,20 @@ Open `web/index.html` in any browser. Drag in Markdown, text or HTML files or pa
 
 ## Requirements
 
-- **macOS** with Python 3.6+ for the installer and CLI
+- **macOS 13 or newer** with Swift 5.7+ (Xcode or Command Line Tools) for building the Mac app. The installer also uses Python 3.
 - No `pip install`, no virtual environments, no node modules
 - Quick Action and App require macOS; CLI and web app work on any OS
 
 ## Tests
 
-Run `make test` to check the converter CLI. The suite uses temporary files and Python's standard library. For optional browser checks, run `node tests/browser.cjs` with Playwright (Chromium and WebKit) and Poppler’s `pdftotext` installed. The test writes sample PDFs under `outputs/browser/`.
+Run `make test` to check the converter CLI. On macOS, run `make test-preview` in a desktop session with Swift and Poppler to exercise the actual PDF view, settings and page labels. The suite uses temporary files and Python's standard library. For optional browser checks, run `node tests/browser.cjs` with Playwright (Chromium and WebKit) and Poppler’s `pdftotext` installed. The test writes sample PDFs under `outputs/browser/`.
 
 ## Project Structure
 
 ```
 MD2HTML/
 ├── md2print.py        CLI converter (pure Python, zero dependencies)
+├── mac/               WebKit and PDFKit desktop app
 ├── web/
 │   └── index.html     Standalone browser GUI
 ├── install.sh         macOS one-step installer

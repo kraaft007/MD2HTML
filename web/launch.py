@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 
+APP = Path("/Applications/MD2Print.app")
 WEBAPP = Path(__file__).resolve().with_name("index.html")
 MARKER = '<script type="application/octet-stream" id="md2print-source"></script>'
 
@@ -29,13 +30,21 @@ def launch_file(filepath):
     subprocess.run(["/usr/bin/open", path], check=True)
 
 
+def launch_selection(filepath):
+    """Use the installed PDF preview when available. Older installs open the web app."""
+    if (APP / "Contents/MacOS/MD2Print").is_file():
+        subprocess.run(["/usr/bin/open", "-a", str(APP), str(Path(filepath).absolute())], check=True)
+    else:
+        launch_file(filepath)
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(f"Usage: {sys.argv[0]} <file.md or file.html> [...]")
     failed = False
     for path in sys.argv[1:]:
         try:
-            launch_file(path)
+            launch_selection(path)
         except (OSError, ValueError, subprocess.CalledProcessError) as exc:
             print(f"{path}: {exc}", file=sys.stderr)
             failed = True

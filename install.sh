@@ -8,7 +8,7 @@
 #    3. Quick Action → right-click Markdown or HTML files in Finder →
 #       "Convert to Print HTML" (single or multi-select)
 #    4. App icon   → /Applications/MD2Print.app
-#       (double-click or drag to Dock to launch web app)
+#       (double-click or drag to Dock for paginated PDF preview)
 #
 #  Usage:
 #    chmod +x install.sh && ./install.sh
@@ -27,6 +27,11 @@ SERVICES_DIR="$HOME/Library/Services"
 WORKFLOW_NAME="Convert to Print HTML.workflow"
 WORKFLOW_PATH="$SERVICES_DIR/$WORKFLOW_NAME"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+# Build before changing an existing installation.
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+"$SCRIPT_DIR/mac/build.sh" "$STAGE/MD2Print.app"
 
 echo "=== MD2Print Installer ==="
 echo ""
@@ -274,22 +279,9 @@ PLIST_EOF
 
 echo "  Quick Action installed at: $WORKFLOW_PATH"
 
-# 4. Create MD2Print.app (clickable launcher for the web app)
+# 4. Install the Mac formatter with its bundled offline editor.
 APP_PATH="/Applications/MD2Print.app"
-echo ""
-echo "Creating MD2Print.app ..."
-mkdir -p /Applications 2>/dev/null || true
-
-# osacompile creates a signed AppleScript app that macOS trusts natively
-[ -d "$APP_PATH" ] && rm -rf "$APP_PATH"
-osacompile -o "$APP_PATH" -e 'do shell script "open $HOME/Documents/MD2Print/web/index.html"' 2>/dev/null
-
-# Add CFBundleIdentifier so Spotlight can index the app
-/usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string com.md2print.app" "$APP_PATH/Contents/Info.plist" 2>/dev/null || true
-/usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string MD2Print" "$APP_PATH/Contents/Info.plist" 2>/dev/null || true
-
-# Generate a custom icon using macOS PyObjC (available on all Macs)
-python3 << 'ICON_PYEOF'
+MD2PRINT_BUILD="$STAGE/MD2Print.app" python3 << 'ICON_PYEOF'
 import os, tempfile, subprocess
 try:
     from Cocoa import (NSImage, NSBitmapImageRep, NSPNGFileType, NSFont,
@@ -349,14 +341,16 @@ try:
         data = rep.representationUsingType_properties_(NSPNGFileType, {})
         data.writeToFile_atomically_(os.path.join(iconset, name), True)
 
-    icns_path = "/Applications/MD2Print.app/Contents/Resources/applet.icns"
+    icns_path = os.path.join(os.environ["MD2PRINT_BUILD"], "Contents/Resources/applet.icns")
     subprocess.run(["iconutil", "-c", "icns", iconset, "-o", icns_path], check=True)
     print("  Custom icon applied")
 except Exception as e:
     print(f"  Icon generation skipped ({e}) — using default icon")
 ICON_PYEOF
 
-touch "$APP_PATH"
+codesign --force --sign - "$STAGE/MD2Print.app"
+codesign --verify "$STAGE/MD2Print.app"
+"$SCRIPT_DIR/mac/install-app.sh" "$STAGE/MD2Print.app" "$APP_PATH"
 echo "  App installed at: $APP_PATH"
 
 # 5. Refresh services cache

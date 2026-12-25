@@ -1,0 +1,56 @@
+"""Run explicitly on macOS with a desktop session, Swift and Poppler."""
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@unittest.skipUnless(sys.platform == 'darwin' and os.environ.get('MD2PRINT_GUI_TEST'),
+                     'run make test-preview on a Mac')
+class NativePreview(unittest.TestCase):
+    def test_visible_pdf(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder)
+            binary = output / 'PreviewTest'
+            subprocess.run(['swiftc', '-D', 'PREVIEW_TEST', *sorted((ROOT / 'mac').glob('*.swift')),
+                            ROOT / 'tests/PreviewTest.swift', '-o', binary], check=True)
+            rows = [f'ROW-{n:03}' for n in range(180)]
+            table = '<table>' + ''.join(f'<tr><td>{row}</td></tr>' for row in rows) + '</table>'
+            source = output / 'Printer #1.html'
+            content = (ROOT / 'tests/diagram.html').read_text().replace('</main>', table + '</main>')
+            source.write_text(content)
+            subprocess.run([binary, source, output], cwd=ROOT, timeout=45, check=True)
+            self.assertEqual(source.read_text(), content)
+
+            def pages(n):
+                pdf = output / f'preview-{n}.pdf'
+                text = subprocess.check_output(['pdftotext', '-layout', pdf, '-'], text=True)
+                return [p.strip() for p in text.split('\f') if p.strip()]
+
+            original, larger, note = (pages(i) for i in range(3))
+            self.assertGreater(len(original), 1)
+            self.assertGreater(len(larger), len(original))
+            for doc in (original, larger):
+                text = ' '.join(doc)
+                self.assertEqual(re.findall(r'ROW-\d+', text), rows)
+                for label in ('Process', 'Keep caption', 'Keep example', 'Step key'):
+                    self.assertIn(label, text)
+                for unwanted in ('Sidebar link', 'Duplicate', 'Diagram source', 'Print Preview'):
+                    self.assertNotIn(unwanted, text)
+            for i, page in enumerate(larger, 1):
+                self.assertIn(f'Page {i} of {len(larger)}', page)
+                self.assertIn(source.name, page)
+                self.assertIn('Date:', page)
+            self.assertEqual(len(note), 1)
+            self.assertIn('Good morning.', note[0])
+            self.assertNotIn('ROW-', note[0])
+            print('Verified page order, 180 rows, live settings, labels and Markdown switch.')
+
+
+if __name__ == '__main__':
+    unittest.main()

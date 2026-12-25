@@ -73,6 +73,9 @@ body {
 .btn-danger:hover { background: #fdd; }
 #btnPrint { width: 100%; margin-top: 8px; font-size: 15px; padding: 10px; }
 #btnLoad { width: 100%; }
+@media screen {
+  #docSourcePath {font:11px/1.4 Menlo,monospace;color:#586679;margin-bottom:10px;overflow-wrap:anywhere}
+}
 
 #modeSwitch {margin-left:auto}
 @media screen {
@@ -175,7 +178,10 @@ body {
 @media print {
   body { background: #fff; display: block; height:auto;overflow:visible }
   #html-boundary {contain:none}
-  #docSourcePath {display:none!important}
+  /* Flow with the first page only. A browser picker supplies just a basename. */
+  #docSourcePath {font:9pt/1.35 -apple-system,sans-serif;color:#425466;
+    overflow-wrap:anywhere;margin:0 0 8pt;break-after:avoid}
+  #docSourcePath:not([data-path]) {display:none!important}
   #panel { display: none !important; }
   #preview-wrap {
     padding: 0; overflow: visible; display: block; background: #fff;
@@ -396,7 +402,7 @@ body {
       <p class="hint">You can also paste markdown text with Cmd+V</p>
       <p class="hint" style="margin-top:8px;">To see hidden files (.claude/) in the file picker:<br><kbd style="background:#eee;padding:1px 4px;border-radius:3px;border:1px solid #ccc;">Cmd+Shift+.</kbd></p>
     </div>
-    <div id="docSourcePath" style="display:none;font-size:9px;color:#888;font-family:'SF Mono','Menlo','Consolas',monospace;margin:0 0 10px 0;padding:0;"></div>
+    <div id="docSourcePath" hidden></div>
     <div id="html-boundary"><div id="html-preview" hidden></div></div>
     <div id="doc-content" style="display:none;"></div>
   </div>
@@ -516,6 +522,7 @@ document.addEventListener('DOMContentLoaded', () => {
     print.textContent = 'Print…';
     setOutputReady(false);
     setVal('headerRight','none');
+    document.getElementById('btnLoad').onclick = () => mac.postMessage({action:'open'});
     document.getElementById('previewNote').textContent = 'US Letter · The pages shown are the PDF you save or print.';
   }
   const system = matchMedia('(prefers-color-scheme: dark)');
@@ -691,10 +698,12 @@ function updateSourcePath(path) {
     sidebar.textContent = display;
     sidebar.style.display = 'block';
     docPath.textContent = 'Source: ' + display;
-    docPath.style.display = 'block';
+    docPath.toggleAttribute('data-path', display.includes('/'));
+    docPath.hidden = false;
   } else {
     sidebar.style.display = 'none';
-    docPath.style.display = 'none';
+    docPath.hidden = true;
+    docPath.textContent = '';
   }
 }
 

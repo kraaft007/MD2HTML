@@ -238,6 +238,7 @@ The left sidebar contains all formatting controls. Changes apply instantly to th
 
 Launch **MD2Print.app**. When you open a document or change a setting, WebKit lays out the pages and the app displays that PDF. While the page count says **Updating pages…**, the previous preview dims and Save and Print are unavailable.
 
+- The source path prints above the document on the first page. Home folders appear as `~/`. This line is independent of the repeating filename header. When a browser supplies only the filename, no source path is printed.
 - Scroll or use **Previous** and **Next** to inspect each page.
 - **Fit Page** shows the entire sheet. **Width** enlarges the page for reading. Zoom only changes the view.
 - Click **Save PDF** or press **Cmd+S** to write the displayed document directly.

@@ -35,7 +35,11 @@ class NativePreview(unittest.TestCase):
             original, larger, note = (pages(i) for i in range(3))
             self.assertGreater(len(original), 1)
             self.assertGreater(len(larger), len(original))
+            source_line = 'Source: ' + str(source).replace(str(Path.home()) + '/', '~/', 1)
             for doc in (original, larger):
+                self.assertIn(source_line, doc[0])
+                self.assertLess(doc[0].index(source_line), doc[0].index('Printed article'))
+                self.assertEqual(sum(page.count('Source:') for page in doc), 1)
                 text = ' '.join(doc)
                 self.assertEqual(re.findall(r'ROW-\d+', text), rows)
                 for label in ('Process', 'Keep caption', 'Keep example', 'Step key'):
@@ -47,6 +51,7 @@ class NativePreview(unittest.TestCase):
                 self.assertIn(source.name, page)
                 self.assertIn('Date:', page)
             self.assertEqual(len(note), 1)
+            self.assertNotIn('Source:', note[0])
             self.assertIn('Good morning.', note[0])
             self.assertNotIn('ROW-', note[0])
             print('Verified page order, 180 rows, live settings, labels and Markdown switch.')

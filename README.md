@@ -8,6 +8,7 @@ Launch **MD2Print.app** for a live PDF preview on your Mac. Open **web/index.htm
 
 - **Apply Theme** starts with print-friendly text. Pick a preset or adjust fonts, spacing and colours. For HTML, changing themes keeps your margins and page labels.
 - **Keep Original** uses the file’s embedded styles. Switch back at any time. Changing a text control also returns to Apply Theme.
+- **Source path** · The Mac app prints the file path once above the title on page 1. A home directory such as `/Users/alex/` appears as `~/`. Pasted text has no file path.
 - **Mac app** · Scroll through the actual US Letter pages, jump with **Previous** and **Next**, or choose **Fit Page** or **Width**. After each edit, wait for the page count to return. **Save PDF** (⌘S) writes the displayed PDF. **Print** (⌘P) sends that same document to the print dialog. Printer scaling and paper settings can affect the physical output.
 - **Browser** · The editor is continuous. Click **Print Preview** or press ⌘P for the browser’s paginated view. Use Letter paper. Chrome supports custom page labels. Safari can add its own headers and footers.
 

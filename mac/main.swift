@@ -45,13 +45,7 @@ final class App: NSObject, NSApplicationDelegate {
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     @objc func newWindow() { create() }
-    @objc func choose() {
-        let panel = NSOpenPanel()
-        guard let editor = current else { return }
-        panel.beginSheetModal(for: editor.window) { response in
-            if response == .OK, let file = panel.url { editor.load(file) }
-        }
-    }
+    @objc func choose() { current?.chooseFile() }
     @objc func savePDF() { current?.save() }
     @objc func showPrint() { current?.printPDF() }
 }

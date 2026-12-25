@@ -20,7 +20,7 @@ async function check(engine) {
         await page.emulateMedia({media});
         const css = (selector, key='color') => page.locator(root+' '+selector).first().evaluate((node,k)=>getComputedStyle(node)[k],key);
         for (const [sel,color] of Object.entries({
-          p:'19, 33, 46',h1:'6, 18, 29',h2:'6, 112, 95',h3:'31, 95, 174',
+          p:'19, 33, 46',h1:'74, 108, 247',h2:'6, 112, 95',h3:'31, 95, 174',
           a:'6, 112, 95','p code':'91, 47, 184','pre code':'19, 40, 59',blockquote:'75, 96, 117'
         })) assert.equal(await css(sel),'rgb('+color+')',ext+' '+media+' '+sel);
         for (const [sel,bg] of Object.entries({th:'233, 240, 246','p code':'239, 233, 251',pre:'237, 243, 248'}))

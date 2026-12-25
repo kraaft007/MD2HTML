@@ -214,7 +214,7 @@ async function check(engine) {
     await page.selectOption('#footerLeft','date');
     await page.selectOption('#footerRight','pagenum');
     for (const [theme, rgb] of Object.entries({
-      'Default':'6, 18, 29','Ocean Blue':'30, 58, 95','Warm Amber':'124, 74, 3',
+      'Default':'74, 108, 247','Ocean Blue':'30, 58, 95','Warm Amber':'124, 74, 3',
       'Slate Gray':'26, 32, 44','Forest Green':'27, 67, 50'
     })) {
       await page.locator('.theme-chip',{hasText:theme}).click();

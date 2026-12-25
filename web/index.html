@@ -102,38 +102,6 @@ body {
   padding: 0.5in; position: relative;
 }
 
-/* --- PAGE BREAK LINES (screen only) --- */
-.page-break-line {
-  position: absolute;
-  left: 0; right: 0;
-  height: 0;
-  border-top: 2px dashed #f87171;
-  z-index: 10;
-  pointer-events: none;
-}
-.page-break-label {
-  position: absolute;
-  right: 8px;
-  transform: translateY(-100%);
-  font-size: 9px;
-  color: #f87171;
-  background: #fff;
-  padding: 0 4px;
-  font-family: -apple-system, sans-serif;
-  pointer-events: none;
-}
-/* Visual indicator for pagination-adjusted elements (screen only) */
-.pagination-spacer::before {
-  content: '↓ pushed to new page';
-  display: block;
-  font-size: 9px;
-  color: #f59e0b;
-  font-family: -apple-system, sans-serif;
-  font-weight: 400;
-  margin-bottom: 2px;
-  letter-spacing: 0.3px;
-}
-
 /* --- DROP ZONE --- */
 #dropzone {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -158,6 +126,9 @@ body {
 #panel .row > * {min-width:0}
 #panel .btn-sm {padding:6px 4px}
 #panel .btn {flex-shrink:0}
+#panel {overflow-x:hidden}
+#panel .row label {min-width:0}
+#panel input[type="number"] {width:50px}
 </style>
 <style id="documentStyles">
 /* --- DOCUMENT STYLES (screen preview) --- */
@@ -208,7 +179,6 @@ body {
     width: 100%; box-shadow: none; padding: 0!important; min-height: auto;
   }
   #dropzone { display: none !important; }
-  .page-break-line { display: none !important; }
 
   @page { size: letter; }
 
@@ -216,17 +186,6 @@ body {
   #doc-content tr { page-break-inside: avoid; }
   #doc-content li { page-break-inside: avoid; }
   #doc-content h1, #doc-content h2, #doc-content h3 { page-break-after: avoid; }
-  /*
-   * Strip ALL pagination engine adjustments in print.
-   * The margin-top spacers are for screen preview only — in print the
-   * browser's native page-break-inside/after CSS rules handle layout.
-   * Mixing JS spacers with the print engine causes double gaps and
-   * massive blank areas.
-   */
-  #doc-content .pagination-spacer,
-  #doc-content .pagination-break-before { margin-top: 0 !important; }
-  .page-break-line { display: none !important; }
-  .pagination-spacer::before { display: none !important; }
 }
 /* Preset theme selector chips */
 .theme-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
@@ -245,19 +204,11 @@ body {
 }
 .theme-chip.custom:hover .delete-x { display: block; }
 
-/* Toggle switch */
-.toggle-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-.toggle {
-  width: 36px; height: 20px; background: #ccc; border-radius: 10px; position: relative;
-  cursor: pointer; transition: background .2s; flex-shrink: 0;
-}
-.toggle.on { background: var(--accent); }
-.toggle::after {
-  content: ''; position: absolute; top: 2px; left: 2px;
-  width: 16px; height: 16px; border-radius: 50%; background: #fff;
-  transition: transform .2s;
-}
-.toggle.on::after { transform: translateX(16px); }
+#printActions button:disabled {opacity:.55;cursor:default}
+#previewNote {font-size:12px;line-height:1.4;margin:0}
+.native #printActions {display:flex;gap:8px}
+.native #printActions button {flex:1;margin-top:6px;font-size:14px}
+@media screen {.native.loaded #preview-container {visibility:hidden}}
 </style>
 </head>
 <body>
@@ -294,12 +245,8 @@ body {
     <input type="file" id="importInput" accept=".json" style="display:none">
   </div>
 
-  <!-- === PAGE BREAKS TOGGLE === -->
   <h3>Preview</h3>
-  <div class="toggle-row">
-    <div class="toggle on" id="pageBreakToggle" onclick="togglePageBreaks()"></div>
-    <span>Estimate page breaks (US Letter)</span>
-  </div>
+  <p id="previewNote">Continuous view. Choose Print Preview or press ⌘P to see the final pages before printing or saving.</p>
 
   <!-- === PAGE MARGINS === -->
   <h3>Page Margins (inches)</h3>
@@ -423,7 +370,8 @@ body {
 
   <p id="numberHint"></p>
   <div id="printActions">
-    <button type="button" class="btn btn-primary" id="btnPrint" onclick="window.print()">Print / Save as PDF</button>
+    <button type="button" class="btn btn-secondary" id="btnSave" style="display:none">Save PDF…</button>
+    <button type="button" class="btn btn-primary" id="btnPrint">Print Preview…</button>
   </div>
 </div>
 
@@ -457,7 +405,12 @@ let currentFilename = 'document.md';
 let currentSourcePath = '';
 let logoDataURL = null;
 let rawMarkdown = '';
-let showPageBreaks = true;
+const mac = window.webkit?.messageHandlers?.md2print;
+let revision = 0, fileVersion = 0;
+function setOutputReady(ready) {
+  document.getElementById('btnSave').disabled = !ready;
+  document.getElementById('btnPrint').disabled = !ready;
+}
 
 // ============================================================
 //  BUILT-IN THEMES (immutable)
@@ -540,6 +493,18 @@ function getCurrentSettings() {
 //  INIT
 // ============================================================
 document.addEventListener('DOMContentLoaded', () => {
+  const print = document.getElementById('btnPrint');
+  print.onclick = () => mac ? mac.postMessage({action:'print'}) : window.print();
+  if (mac) {
+    document.documentElement.classList.add('native');
+    const save = document.getElementById('btnSave');
+    save.style.display = '';
+    save.onclick = () => mac.postMessage({action:'save'});
+    print.textContent = 'Print…';
+    setOutputReady(false);
+    setVal('headerRight','none');
+    document.getElementById('previewNote').textContent = 'US Letter · The pages shown are the PDF you save or print.';
+  }
   const system = matchMedia('(prefers-color-scheme: dark)');
   const toggle = document.getElementById('modeSwitch');
   let mode;
@@ -547,6 +512,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function paint() {
     const dark = mode ? mode === 'dark' : system.matches;
     document.documentElement.classList.toggle('dark', dark);
+    mac?.postMessage({action:'appearance',dark});
     toggle.textContent = dark ? 'Light mode' : 'Dark mode';
   }
   toggle.onclick = () => {
@@ -658,6 +624,7 @@ function exportThemes() {
     exportedAt: new Date().toISOString(),
     version: '1.0'
   };
+  if (mac) return mac.postMessage({action:'themes', json:JSON.stringify(data,null,2)});
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -796,283 +763,10 @@ function wireEvents() {
 }
 
 // ============================================================
-//  PAGE BREAK TOGGLE
+//  PRINT GEOMETRY
 // ============================================================
-function togglePageBreaks() {
-  showPageBreaks = !showPageBreaks;
-  document.getElementById('pageBreakToggle').classList.toggle('on', showPageBreaks);
-  runPaginationAndDraw();
-}
-
-// ============================================================
-//  MASTER PAGINATION PIPELINE
-//  1. Clear previous adjustments
-//  2. Measure all block elements against page boundaries
-//  3. Inject margin-top spacers to push content cleanly
-//  4. Draw page-break indicator lines
-// ============================================================
-function runPaginationAndDraw() {
-  clearPaginationAdjustments();
-  if (showPageBreaks) {
-    paginateContent();
-  }
-  drawPageBreaks();
-}
-
-// ============================================================
-//  INTELLIGENT PAGINATION ENGINE
-// ============================================================
-const PX_PER_INCH = 96;
-// Minimum content a heading needs below it on the same page
-// (heading height + ~3 lines of body text ≈ 72px)
-const MIN_CONTENT_AFTER_HEADING = 72;
-// Breathing room: if heading lands within this many px of page top, add padding
-const TOP_BREATHING_ROOM = 24;
-// Max iterations to prevent infinite loops (content shifts can cascade)
-const MAX_PAGINATION_PASSES = 5;
-
 function getPageContentHeight() {
-  const mt = getNum('marginTop');
-  const mb = getNum('marginBottom');
-  return (11 - mt - mb) * PX_PER_INCH;
-}
-
-function getContentOriginY() {
-  // The Y offset where content begins inside preview-container
-  return getNum('marginTop') * PX_PER_INCH;
-}
-
-function clearPaginationAdjustments() {
-  // Remove all injected pagination spacers and print-break classes
-  document.querySelectorAll('.pagination-spacer, .pagination-break-before').forEach(el => {
-    el.style.marginTop = '';
-    el.classList.remove('pagination-spacer', 'pagination-break-before');
-    el.removeAttribute('data-pagination-push');
-  });
-}
-
-function paginateContent() {
-  const content = document.getElementById('doc-content');
-  if (!content || content.style.display === 'none') return;
-
-  const pageH = getPageContentHeight();
-  if (pageH <= 0) return;
-
-  const containerRect = document.getElementById('preview-container').getBoundingClientRect();
-  const originY = containerRect.top + getContentOriginY();
-
-  // Helper: get element's position relative to content origin
-  function getPos(el) {
-    const rect = el.getBoundingClientRect();
-    const elTop = rect.top - originY;
-    const elBottom = rect.bottom - originY;
-    const pageIndex = Math.floor(elTop / pageH);
-    const pageBottomY = (pageIndex + 1) * pageH;
-    return { elTop, elBottom, elHeight: rect.height, pageIndex,
-             pageTopY: pageIndex * pageH, pageBottomY,
-             posInPage: elTop - pageIndex * pageH,
-             spaceLeft: pageBottomY - elTop };
-  }
-
-  // Helper: push an element to the next page
-  function pushElement(el, pushAmount) {
-    el.style.marginTop = (parseFloat(el.style.marginTop || 0) + pushAmount) + 'px';
-    el.classList.add('pagination-spacer', 'pagination-break-before');
-    el.setAttribute('data-pagination-push', pushAmount);
-  }
-
-  // Helper: find the nearest preceding heading that should travel with
-  // a pushed block. Walks backwards through previous siblings, skipping
-  // short paragraphs (e.g. "Each topic file uses frontmatter:").
-  // Returns the heading element, or null if none qualifies.
-  function findCompanionHeading(el) {
-    let prev = el.previousElementSibling;
-    // Skip at most one short paragraph between heading and block
-    if (prev && prev.tagName === 'P' && prev.getBoundingClientRect().height < 40) {
-      prev = prev.previousElementSibling;
-    }
-    if (prev && /^H[1-6]$/.test(prev.tagName) && !prev.getAttribute('data-pagination-push')) {
-      return prev;
-    }
-    return null;
-  }
-
-  // Helper: check if element straddles a page boundary
-  function straddlesBoundary(p) {
-    return p.elTop < p.pageBottomY && p.elBottom > p.pageBottomY;
-  }
-
-  // Multi-pass: each push can shift later elements, so re-check
-  for (let pass = 0; pass < MAX_PAGINATION_PASSES; pass++) {
-    let madeChanges = false;
-
-    // Collect all elements to check: direct children + nested li, tr, p
-    const allElements = [];
-    const blocks = content.children;
-    for (let i = 0; i < blocks.length; i++) {
-      allElements.push(blocks[i]);
-      // Also collect nested list items and table rows
-      const nested = blocks[i].querySelectorAll('li, tr');
-      nested.forEach(n => allElements.push(n));
-    }
-
-    for (let i = 0; i < allElements.length; i++) {
-      const el = allElements[i];
-      if (el.getAttribute('data-pagination-push')) continue;
-
-      const tag = el.tagName;
-      const isHeading = /^H[1-6]$/.test(tag);
-      const isPreOrTable = tag === 'PRE' || tag === 'TABLE';
-      const isListItem = tag === 'LI';
-      const isListContainer = tag === 'UL' || tag === 'OL';
-
-      const p = getPos(el);
-
-      // ── RULE 1: Heading near bottom of page ──
-      if (isHeading) {
-        const headingPlusMin = p.elHeight + MIN_CONTENT_AFTER_HEADING;
-        if (p.spaceLeft < headingPlusMin && p.spaceLeft < pageH * 0.85) {
-          pushElement(el, p.spaceLeft + TOP_BREATHING_ROOM);
-          madeChanges = true;
-          continue;
-        }
-      }
-
-      // ── RULE 2: Heading too close to top of page ──
-      if (isHeading && p.pageIndex > 0) {
-        if (p.posInPage > 0 && p.posInPage < TOP_BREATHING_ROOM) {
-          const pad = TOP_BREATHING_ROOM - p.posInPage;
-          el.style.marginTop = (parseFloat(el.style.marginTop || 0) + pad) + 'px';
-          el.classList.add('pagination-spacer');
-          el.setAttribute('data-pagination-push', pad);
-          madeChanges = true;
-          continue;
-        }
-      }
-
-      // ── RULE 3: Pre/code block or table split across pages ──
-      // If it fits on one page, push it. If too large, try to align
-      // the break with a line boundary inside the block.
-      if (isPreOrTable) {
-        const isSplit = straddlesBoundary(p);
-        const fitsOnOnePage = p.elHeight <= pageH * 0.9;
-
-        if (isSplit && fitsOnOnePage) {
-          const spillRatio = (p.elBottom - p.pageBottomY) / p.elHeight;
-          if (spillRatio > 0.3) {
-            const pushAmt = p.pageBottomY - p.elTop + TOP_BREATHING_ROOM;
-            // RULE 3a: If a heading sits right above this block, take it along
-            const heading = findCompanionHeading(el);
-            if (heading) {
-              const hPos = getPos(heading);
-              const hPush = p.pageBottomY - hPos.elTop + TOP_BREATHING_ROOM;
-              pushElement(heading, hPush);
-            } else {
-              pushElement(el, pushAmt);
-            }
-            madeChanges = true;
-            continue;
-          }
-        }
-
-        // Large code block spanning multiple pages — nudge so page breaks
-        // fall between lines rather than through them
-        if (isSplit && !fitsOnOnePage && tag === 'PRE') {
-          // RULE 3b: If a heading sits right above, take it along
-          const heading = findCompanionHeading(el);
-          if (heading) {
-            const hPos = getPos(heading);
-            // Only pull the heading if it's on the same page as the block start
-            if (hPos.pageIndex === p.pageIndex) {
-              const hPush = p.pageBottomY - hPos.elTop + TOP_BREATHING_ROOM;
-              pushElement(heading, hPush);
-              madeChanges = true;
-              continue;
-            }
-          }
-
-          const codeEl = el.querySelector('code') || el;
-          const style = window.getComputedStyle(codeEl);
-          const lineH = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.4;
-          if (lineH > 0) {
-            const breakInBlock = p.pageBottomY - p.elTop;
-            const prePadTop = parseFloat(window.getComputedStyle(el).paddingTop) || 0;
-            const contentStart = breakInBlock - prePadTop;
-            const linePos = contentStart % lineH;
-            if (linePos > lineH * 0.15 && linePos < lineH * 0.85) {
-              const nudge = lineH - linePos + 2;
-              el.style.marginTop = (parseFloat(el.style.marginTop || 0) + nudge) + 'px';
-              el.classList.add('pagination-spacer');
-              el.setAttribute('data-pagination-push', nudge);
-              madeChanges = true;
-              continue;
-            }
-          }
-        }
-      }
-
-      // ── RULE 4: List item split across pages ──
-      // If a single <li> straddles a page boundary, push it to the next page
-      // (only if the li is small enough to fit)
-      if (isListItem && straddlesBoundary(p)) {
-        const fitsOnOnePage = p.elHeight <= pageH * 0.5;
-        if (fitsOnOnePage) {
-          pushElement(el, p.pageBottomY - p.elTop + 4);
-          madeChanges = true;
-          continue;
-        }
-      }
-
-      // ── RULE 5: Small list near bottom of page ──
-      // If an entire ul/ol is small and would split, push the whole list
-      if (isListContainer && straddlesBoundary(p)) {
-        const fitsOnOnePage = p.elHeight <= pageH * 0.5;
-        const spillRatio = (p.elBottom - p.pageBottomY) / p.elHeight;
-        if (fitsOnOnePage && spillRatio > 0.2) {
-          pushElement(el, p.pageBottomY - p.elTop + TOP_BREATHING_ROOM);
-          madeChanges = true;
-          continue;
-        }
-      }
-    }
-
-    if (!madeChanges) break;
-  }
-}
-
-// ============================================================
-//  PAGE BREAK LINES — draw visual indicators
-// ============================================================
-function drawPageBreaks() {
-  // Remove existing lines
-  document.querySelectorAll('.page-break-line').forEach(el => el.remove());
-
-  if (!showPageBreaks) return;
-
-  const container = document.getElementById('preview-container');
-  if (!htmlSource && document.getElementById('doc-content').style.display === 'none') return;
-  const pageH = getPageContentHeight();
-  if (pageH <= 0) return;
-  const topOffset = getContentOriginY();
-  const totalHeight = container.scrollHeight;
-
-  let pageNum = 1;
-  let y = topOffset + pageH;
-
-  while (y < totalHeight) {
-    pageNum++;
-    const line = document.createElement('div');
-    line.className = 'page-break-line';
-    line.style.top = y + 'px';
-
-    const label = document.createElement('span');
-    label.className = 'page-break-label';
-    label.textContent = `Page ${pageNum}`;
-    line.appendChild(label);
-
-    container.appendChild(line);
-    y += pageH;
-  }
+  return (11 - getNum('marginTop') - getNum('marginBottom')) * 96;
 }
 
 // ============================================================
@@ -1091,6 +785,7 @@ function displayFile(filename, path, text) {
   if (!text.trim()) throw new Error('This file is empty.');
   const isHTML = /\.html?$/i.test(filename);
   const prepared = isHTML ? prepareHTML(text) : null;
+  fileVersion++;
   document.title = filename + ' — MD2Print';
   currentFilename = filename;
   updateSourcePath(path);
@@ -1270,7 +965,7 @@ function updateHTMLStyles(css) {
 }
 htmlMode.onchange = renderHTML;
 
-htmlRoot.addEventListener('load', drawPageBreaks, true);
+
 function loadFile(file) {
   const request = ++fileRequest;
   if (!/\.(md|markdown|txt|html?)$/i.test(file.name)) {
@@ -1366,9 +1061,6 @@ function updateStyles() {
   document.getElementById('preview-container').style.padding = `${mt}in ${mr}in ${mb}in ${ml}in`;
 
   updateHeaderFooter();
-
-  // Run intelligent pagination + redraw page break lines
-  requestAnimationFrame(() => runPaginationAndDraw());
 }
 
 // ============================================================
@@ -1391,15 +1083,20 @@ function updateHeaderFooter() {
   if (numbered) boxes.push(box('bottom-right', '"Page " counter(page) " of " counter(pages)'));
   if (logo) boxes.push(`@top-left { content:" "; background:url("${logo}") left center / auto 18px no-repeat }`);
   const pageStyle = document.getElementById('printPageStyles');
+  if (mac) boxes.length = 0; // PDFKit receives the labels separately.
   pageStyle.textContent = `@page {size:letter;margin:${top}in ${right}in ${bottom}in ${left}in;${boxes.join('\n')}}`;
   const hints = [];
-  if (boxes.length && !pageStyle.sheet.cssRules[0]?.cssRules?.length) {
+  if (!mac && boxes.length && !pageStyle.sheet.cssRules[0]?.cssRules?.length) {
     hints.push('This browser needs its own “Headers and footers” print option for page labels. Use Chrome for custom placement.');
   }
   if (((filename || logo) && top < 0.3) || ((date || numbered) && bottom < 0.3)) {
     hints.push('Allow more margin for your header or footer to avoid clipping.');
   }
   document.getElementById('numberHint').textContent = hints.join(' ');
+  if (mac && fileVersion) queuePDF({
+    filename:filename ? currentFilename : '', date:date ? dateText : '', numbered,
+    logo:logo || '', top,bottom,left,right
+  });
 }
 
 function updatePreview() {
@@ -1407,36 +1104,25 @@ function updatePreview() {
 }
 
 // ============================================================
-//  PRINT: strip pagination spacers from DOM before printing,
-//  restore after. CSS !important alone is unreliable — some
-//  browsers compute layout from inline styles before applying
-//  stylesheet overrides, causing blank-page gaps.
+//  The Mac app prints the actual WebKit layout once per settled edit.
+//  Save and Print stay unavailable until this revision has been displayed.
 // ============================================================
-let _savedPaginationState = [];
-
-window.addEventListener('beforeprint', () => {
-  _savedPaginationState = [];
-  document.querySelectorAll('.pagination-spacer, .pagination-break-before').forEach(el => {
-    _savedPaginationState.push({
-      el,
-      marginTop: el.style.marginTop,
-      classes: [...el.classList].filter(c => c === 'pagination-spacer' || c === 'pagination-break-before'),
-      push: el.getAttribute('data-pagination-push')
+let renderTimer;
+function queuePDF(labels) {
+  const version = ++revision;
+  document.documentElement.classList.add('loaded');
+  setOutputReady(false);
+  mac.postMessage({action:'changed',version});
+  clearTimeout(renderTimer);
+  renderTimer = setTimeout(async () => {
+    const tree = htmlSource ? htmlRoot : document.getElementById('doc-content');
+    await Promise.allSettled([...tree.querySelectorAll('img')].map(img => img.decode()));
+    await document.fonts.ready;
+    if (version === revision) mac.postMessage({
+      action:'render',version,fileVersion,name:currentFilename,labels
     });
-    el.style.marginTop = '';
-    el.classList.remove('pagination-spacer', 'pagination-break-before');
-    el.removeAttribute('data-pagination-push');
-  });
-});
-
-window.addEventListener('afterprint', () => {
-  _savedPaginationState.forEach(({ el, marginTop, classes, push }) => {
-    el.style.marginTop = marginTop;
-    classes.forEach(c => el.classList.add(c));
-    if (push) el.setAttribute('data-pagination-push', push);
-  });
-  _savedPaginationState = [];
-});
+  }, 180);
+}
 </script>
 </body>
 </html>

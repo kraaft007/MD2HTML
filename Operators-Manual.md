@@ -25,7 +25,7 @@ Complete reference for installing, configuring, and using MD2Print.
 
 ### Prerequisites
 
-- macOS 10.15 or later
+- macOS 13 or later with Xcode or Command Line Tools (Swift 5.7 or newer) for the Mac app
 - Python 3.6+
 - No additional packages or dependencies required
 
@@ -49,7 +49,7 @@ chmod +x install.sh
 
 ### Re-installing / Updating
 
-Run `./install.sh` again. It overwrites existing files safely. No data is lost — the installer only copies tool files and recreates the Quick Action and app.
+Run `./install.sh` again. The installer builds the Mac app, updates the command-line tool and web files, and recreates the Quick Action. It saves the previous app bundle in a zip file under `~/Library/Application Support/` and prints that path.
 
 ---
 
@@ -234,21 +234,18 @@ The left sidebar contains all formatting controls. Changes apply instantly to th
 - **Import JSON** — loads custom themes from a previously exported file
 - Built-in themes are never overwritten by imports
 
-### Page Break Preview
+### PDF preview on Mac
 
-The toggle **"Estimate page breaks"** draws dashed red lines at US Letter page boundaries, accounting for your current margin settings. These lines estimate page breaks. Check the print dialog for the final layout.
+Launch **MD2Print.app**. When you open a document or change a setting, WebKit lays out the pages and the app displays that PDF. While the page count says **Updating pages…**, the previous preview dims and Save and Print are unavailable.
 
-The Markdown preview automatically performs these adjustments:
-- Pushes headings to the next page if there isn't room for the heading plus ~3 lines of body text
-- Adds breathing room when headings land too close to the top of a page
-- Keeps code blocks and tables from splitting across pages (when they fit on one page)
+- Scroll or use **Previous** and **Next** to inspect each page.
+- **Fit Page** shows the entire sheet. **Width** enlarges the page for reading. Zoom only changes the view.
+- Click **Save PDF** or press **Cmd+S** to write the displayed document directly.
+- Click **Print** or press **Cmd+P** to open the print dialog for the same PDF. Use US Letter paper and check printer scaling.
 
-### Printing
+### Printing from a browser
 
-Click **Print / Save as PDF** or press **Cmd+P**. The print output uses:
-- Your configured margins via `@page` CSS
-- Page margin labels in browsers that support them
-- Page-break avoidance for headings, code blocks, and table rows
+Opening `web/index.html` directly gives a continuous view. Choose **Print Preview** or press **Cmd+P** to review the browser’s final pages before printing or saving.
 
 **Recommended browser print settings:**
 - Paper size: US Letter
@@ -376,10 +373,7 @@ The generated HTML uses CSS rules to control page breaks:
 | Code blocks | `page-break-inside: avoid` — code stays together |
 | Tables | `page-break-inside: avoid` — small tables stay on one page |
 
-The web app adds an **intelligent pagination engine** that goes further:
-- Pushes headings to the next page when there isn't enough room for body text below
-- Prevents code blocks and tables from splitting (when >30% would spill)
-- Multi-pass algorithm stabilizes cascading shifts
+Pagination depends on the format, font sizes, margins and print engine. Use the Mac app to inspect the actual sheets while adjusting those settings.
 
 ---
 
@@ -394,7 +388,7 @@ The web app adds an **intelligent pagination engine** that goes further:
 | Footer left | `none`, `date` | `date` (MM-DD-YYYY format) |
 | Footer right | `none`, `pagenum` | `pagenum` |
 
-The table shows CLI defaults. The web app starts with both footer slots off. Custom margin labels and logos require a browser that supports page margin boxes, such as Chrome.
+The table shows CLI defaults. The Mac app starts with all four slots off. It draws chosen labels directly in the preview PDF. The browser edition starts with both footer slots off and needs support for page margin boxes, such as in Chrome, for custom labels.
 
 ### Logo
 
@@ -467,9 +461,9 @@ Code blocks containing box-drawing characters (`┌ ┐ └ ┘ │ ─` etc.) o
 
 1. Select Markdown, text or HTML files in Finder.
 2. Choose **Quick Actions → Convert to Print HTML**.
-3. Adjust settings in the browser and press **Cmd+P**.
+3. Adjust settings in each Mac window. Use **Cmd+S** to save the displayed PDF or **Cmd+P** to print.
 
-The service uses `web/launch.py` to make a private temporary HTML copy per file. These copies contain the original text and may persist until temporary files are cleared. No converted file is placed beside the original. Use the CLI for a permanent HTML file. Browser storage for local files varies, so use theme export/import to move your saved presets between windows if needed.
+The service uses `web/launch.py` to open the selected files in MD2Print. If the native app is missing, the browser fallback creates private temporary HTML copies that may persist until temporary files are cleared. Neither route places a converted file beside the source.
 
 ---
 
@@ -477,7 +471,7 @@ The service uses `web/launch.py` to make a private temporary HTML copy per file.
 
 ### What It Is
 
-`MD2Print.app` is a lightweight AppleScript application that opens the web app (`~/Documents/MD2Print/web/index.html`) in your default browser.
+`MD2Print.app` contains its own offline editor, a WebKit renderer and a PDF viewer. Browser and app theme storage are separate. Use **Export JSON** in one and **Import JSON** in the other to move saved themes.
 
 ### Location
 
@@ -501,7 +495,7 @@ The installer generates a custom blue icon with "MD / → HTML / PRINT" text usi
 
 ```
 /Applications/
-  └── MD2Print.app                     Clickable app launcher
+  └── MD2Print.app                     Mac PDF formatter
 
 ~/Documents/MD2Print/
   ├── md2print.py                      CLI tool
@@ -574,6 +568,8 @@ python3 --version
 **Drag and drop doesn't work** — Ensure the file has a .md, .markdown, .txt, .htm or .html extension.
 
 ### Print output doesn't match preview
+
+In the Mac app, check paper size and scaling in the print dialog. **Save PDF** bypasses printer adjustments. The following settings apply to the standalone browser version.
 
 - Ensure **Background graphics** is enabled in the browser print dialog
 - Use the browser header and footer settings in section 3

@@ -259,29 +259,29 @@ Opening `web/index.html` directly gives a continuous view. Choose **Print Previe
 
 ### Theme Properties
 
-Each theme controls these values:
+The web app starts with RepoDoc’s light palette. Default applies to Markdown and themed HTML. The preview uses a pale background and prints on white. Keep Original preserves imported styles. The command-line defaults are listed in the CLI section.
 
-| Property | Controls | Default value |
+| Property | Controls | Web default |
 |---|---|---|
 | `bodyFont` | Body text font stack | System sans-serif |
-| `bodySize` | Body font size (pt) | 11 |
-| `bodyColor` | Body text color | #222222 |
-| `bodyLineHeight` | Line spacing | 1.5 |
+| `bodySize` | Body font size (pt) | 12 |
+| `bodyColor` | Body text color | #13212e |
+| `bodyLineHeight` | Line spacing | 1.6 |
 | `h1Font` | H1 font stack | System sans-serif |
-| `h1Size` | H1 font size (pt) | 22 |
-| `h1Color` | H1 color | #1a1a2e |
+| `h1Size` | H1 font size (pt) | 24 |
+| `h1Color` | H1 color | #06121d |
 | `h1Margin` | Space below H1 (px) | 8 |
-| `h2Font` / `h2Size` / `h2Color` / `h2Margin` | H2 controls | 16pt, #2d3748, 6px |
-| `h3Font` / `h3Size` / `h3Color` / `h3Margin` | H3 controls | 13pt, #4a5568, 4px |
-| `codeSize` | Code block font size (pt) | 9 |
-| `codeBg` | Code block background | #f6f8fa |
+| `h2Font` / `h2Size` / `h2Color` / `h2Margin` | H2 controls | 16.8pt, #06705f, 6px |
+| `h3Font` / `h3Size` / `h3Color` / `h3Margin` | H3 controls | 13.8pt, #1f5fae, 4px |
+| `codeSize` | Code block font size (pt) | 9.75 |
+| `codeBg` | Code block background | #edf3f8 |
 | `marginTop` / `marginBottom` / `marginLeft` / `marginRight` | Page margins (inches) | 0.5 |
 
 ### Built-in Theme Details
 
-**Default** — Clean, modern. System sans-serif throughout. Neutral dark headings.
+**Default** — RepoDoc light in the web app. System sans-serif, navy titles, teal sections and blue subheadings.
 ```
-Body: -apple-system / Segoe UI    H1: #1a1a2e    H2: #2d3748    H3: #4a5568
+Body: -apple-system / Segoe UI    H1: #06121d    H2: #06705f    H3: #1f5fae
 ```
 
 **Ocean Blue** — Professional, calm. Georgia body with Helvetica headings in blue.

@@ -61,9 +61,11 @@ Open `web/index.html` in any browser. Drag in Markdown, text or HTML files or pa
 
 ## Built-in Themes
 
+In the Safari app, **Default** uses RepoDoc’s light palette and 12 pt system text for Markdown and **Apply Theme**. The panel’s dark switch leaves the document light. Print and PDF keep white paper. **Keep Original**, other presets and the command-line defaults are unchanged.
+
 | Theme | Body Font | Heading Colors | Character |
 |---|---|---|---|
-| **default** | System sans-serif | Dark neutral | Clean, modern |
+| **default** | System sans-serif | RepoDoc navy, teal and blue in the browser | Light preview, white paper |
 | **ocean** | Georgia (serif) | Blue hierarchy | Professional, calm |
 | **forest** | Charter (serif) | Green hierarchy | Earthy, natural |
 | **amber** | Palatino (serif) | Warm amber | Classic, warm |
@@ -78,6 +80,8 @@ Open `web/index.html` in any browser. Drag in Markdown, text or HTML files or pa
 ## Tests
 
 Run `make test` to check the converter CLI. On macOS, run `make test-preview` in a desktop session with Swift and Poppler to exercise the actual PDF view, settings and page labels. The suite uses temporary files and Python's standard library. For optional browser checks, run `node tests/browser.cjs` with Playwright (Chromium and WebKit) and Poppler’s `pdftotext` installed. The test writes sample PDFs under `outputs/browser/`.
+
+Run `node tests/repodoc-light.cjs` with Playwright to check the default browser preview and print styles for Markdown and HTML.
 
 ## Project Structure
 

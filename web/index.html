@@ -92,6 +92,11 @@ body {
   #printActions {position:sticky;bottom:-16px;margin:0 -16px -16px;padding:4px 16px 14px;z-index:2;background:var(--panel-bg);border-top:1px solid #8793a54d;flex-shrink:0}
 }
 
+/* The sheet follows the document preset independently of the controls. */
+@media screen {
+  #preview-container.repodoc-light { background: #f6f9fc; }
+}
+
 /* --- PREVIEW AREA --- */
 #preview-wrap {
   flex: 1; overflow-y: auto; padding: 24px; display: flex; justify-content: center;
@@ -264,32 +269,34 @@ body {
   <label>Font
     <select id="bodyFont">
       <option value="'Georgia', serif">Georgia (Serif)</option>
-      <option value="'-apple-system', 'Segoe UI', sans-serif" selected>System Sans</option>
+      <option value="-apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" selected>RepoDoc · System Sans</option>
+      <option value="'-apple-system', 'Segoe UI', sans-serif">System Sans</option>
       <option value="'Palatino Linotype', 'Book Antiqua', serif">Palatino</option>
       <option value="'Helvetica Neue', Helvetica, Arial, sans-serif">Helvetica</option>
       <option value="'Charter', 'Bitstream Charter', serif">Charter</option>
     </select>
   </label>
   <div class="row">
-    <label>Size <input type="number" id="bodySize" value="11" min="8" max="18" step="0.5"> pt</label>
-    <label>Color <input type="color" id="bodyColor" value="#222222"></label>
+    <label>Size <input type="number" id="bodySize" value="12" min="8" max="18" step="0.5"> pt</label>
+    <label>Color <input type="color" id="bodyColor" value="#13212e"></label>
   </div>
-  <label>Line height <input type="number" id="bodyLineHeight" value="1.5" min="1" max="2.5" step="0.1"></label>
+  <label>Line height <input type="number" id="bodyLineHeight" value="1.6" min="1" max="2.5" step="0.1"></label>
 
   <!-- === HEADINGS === -->
   <h3>Heading 1 (H1)</h3>
   <label>Font
     <select id="h1Font">
       <option value="'Georgia', serif">Georgia</option>
-      <option value="'-apple-system', 'Segoe UI', sans-serif" selected>System Sans</option>
+      <option value="-apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" selected>RepoDoc · System Sans</option>
+      <option value="'-apple-system', 'Segoe UI', sans-serif">System Sans</option>
       <option value="'Palatino Linotype', 'Book Antiqua', serif">Palatino</option>
       <option value="'Helvetica Neue', Helvetica, Arial, sans-serif">Helvetica</option>
       <option value="'Charter', 'Bitstream Charter', serif">Charter</option>
     </select>
   </label>
   <div class="row">
-    <label>Size <input type="number" id="h1Size" value="22" min="14" max="36" step="1"> pt</label>
-    <label>Color <input type="color" id="h1Color" value="#1a1a2e"></label>
+    <label>Size <input type="number" id="h1Size" value="24" min="14" max="36" step="1"> pt</label>
+    <label>Color <input type="color" id="h1Color" value="#06121d"></label>
   </div>
   <label>Spacing below <input type="number" id="h1Margin" value="8" min="0" max="30" step="1"> px</label>
 
@@ -297,15 +304,16 @@ body {
   <label>Font
     <select id="h2Font">
       <option value="'Georgia', serif">Georgia</option>
-      <option value="'-apple-system', 'Segoe UI', sans-serif" selected>System Sans</option>
+      <option value="-apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" selected>RepoDoc · System Sans</option>
+      <option value="'-apple-system', 'Segoe UI', sans-serif">System Sans</option>
       <option value="'Palatino Linotype', 'Book Antiqua', serif">Palatino</option>
       <option value="'Helvetica Neue', Helvetica, Arial, sans-serif">Helvetica</option>
       <option value="'Charter', 'Bitstream Charter', serif">Charter</option>
     </select>
   </label>
   <div class="row">
-    <label>Size <input type="number" id="h2Size" value="16" min="12" max="28" step="1"> pt</label>
-    <label>Color <input type="color" id="h2Color" value="#2d3748"></label>
+    <label>Size <input type="number" id="h2Size" value="16.8" min="12" max="28" step="0.1"> pt</label>
+    <label>Color <input type="color" id="h2Color" value="#06705f"></label>
   </div>
   <label>Spacing below <input type="number" id="h2Margin" value="6" min="0" max="24" step="1"> px</label>
 
@@ -313,23 +321,24 @@ body {
   <label>Font
     <select id="h3Font">
       <option value="'Georgia', serif">Georgia</option>
-      <option value="'-apple-system', 'Segoe UI', sans-serif" selected>System Sans</option>
+      <option value="-apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" selected>RepoDoc · System Sans</option>
+      <option value="'-apple-system', 'Segoe UI', sans-serif">System Sans</option>
       <option value="'Palatino Linotype', 'Book Antiqua', serif">Palatino</option>
       <option value="'Helvetica Neue', Helvetica, Arial, sans-serif">Helvetica</option>
       <option value="'Charter', 'Bitstream Charter', serif">Charter</option>
     </select>
   </label>
   <div class="row">
-    <label>Size <input type="number" id="h3Size" value="13" min="10" max="22" step="1"> pt</label>
-    <label>Color <input type="color" id="h3Color" value="#4a5568"></label>
+    <label>Size <input type="number" id="h3Size" value="13.8" min="10" max="22" step="0.1"> pt</label>
+    <label>Color <input type="color" id="h3Color" value="#1f5fae"></label>
   </div>
   <label>Spacing below <input type="number" id="h3Margin" value="4" min="0" max="20" step="1"> px</label>
 
   <!-- === CODE / ASCII === -->
   <h3>Code Blocks</h3>
   <div class="row">
-    <label>Font size <input type="number" id="codeSize" value="9" min="6" max="14" step="0.5"> pt</label>
-    <label>BG <input type="color" id="codeBg" value="#f6f8fa"></label>
+    <label>Font size <input type="number" id="codeSize" value="9.75" min="6" max="14" step="0.25"> pt</label>
+    <label>BG <input type="color" id="codeBg" value="#edf3f8"></label>
   </div>
 
   <!-- === HEADER / FOOTER === -->
@@ -415,13 +424,17 @@ function setOutputReady(ready) {
 // ============================================================
 //  BUILT-IN THEMES (immutable)
 // ============================================================
+// RepoDoc light typography. Store print sizes in points (16 CSS px = 12 pt).
+const REPO_FONT = document.querySelector('#bodyFont option[selected]').value;
+let repoDocLight = false;
 const BUILTIN_THEMES = {
   'Default': {
-    bodyFont: "'-apple-system', 'Segoe UI', sans-serif", bodySize: 11, bodyColor: '#222222', bodyLineHeight: 1.5,
-    h1Font: "'-apple-system', 'Segoe UI', sans-serif", h1Size: 22, h1Color: '#1a1a2e', h1Margin: 8,
-    h2Font: "'-apple-system', 'Segoe UI', sans-serif", h2Size: 16, h2Color: '#2d3748', h2Margin: 6,
-    h3Font: "'-apple-system', 'Segoe UI', sans-serif", h3Size: 13, h3Color: '#4a5568', h3Margin: 4,
-    codeSize: 9, codeBg: '#f6f8fa',
+    repoDocLight: true,
+    bodyFont: REPO_FONT, bodySize: 12, bodyColor: '#13212e', bodyLineHeight: 1.6,
+    h1Font: REPO_FONT, h1Size: 24, h1Color: '#06121d', h1Margin: 8,
+    h2Font: REPO_FONT, h2Size: 16.8, h2Color: '#06705f', h2Margin: 6,
+    h3Font: REPO_FONT, h3Size: 13.8, h3Color: '#1f5fae', h3Margin: 4,
+    codeSize: 9.75, codeBg: '#edf3f8',
     marginTop: 0.5, marginBottom: 0.5, marginLeft: 0.5, marginRight: 0.5,
   },
   'Ocean Blue': {
@@ -484,7 +497,7 @@ const SETTINGS_FIELDS = [
 ];
 
 function getCurrentSettings() {
-  const settings = {};
+  const settings = {repoDocLight};
   SETTINGS_FIELDS.forEach(f => settings[f] = getVal(f));
   return settings;
 }
@@ -584,6 +597,7 @@ function applyTheme(name) {
   const allThemes = getAllThemes();
   const t = allThemes[name];
   if (!t) return;
+  repoDocLight = t.repoDocLight === true;
   setVal('bodyFont', t.bodyFont); setVal('bodySize', t.bodySize); setVal('bodyColor', t.bodyColor);
   setVal('bodyLineHeight', t.bodyLineHeight);
   setVal('h1Font', t.h1Font); setVal('h1Size', t.h1Size); setVal('h1Color', t.h1Color); setVal('h1Margin', t.h1Margin);
@@ -1011,7 +1025,35 @@ function renderMarkdown() {
 // ============================================================
 //  DYNAMIC STYLE INJECTION
 // ============================================================
+// Both Markdown and themed HTML consume this sheet. Keep the paper white
+// in print and preserve the font and palette of other presets and originals.
+const repoDocStyles = `
+  #doc-content h1, #doc-content h2, #doc-content h3, #doc-content h4 {
+    line-height: 1.25; font-weight: 700;
+  }
+  #doc-content h4, #doc-content strong.lead { color: #1f5fae; }
+  #doc-content h2 { border-bottom: 2px solid #c8d6e3; }
+  #doc-content a { color: #06705f; }
+  #doc-content h2 .num, #doc-content li::marker, #doc-content blockquote,
+  #doc-content figcaption, #doc-content .meta { color: #4b6075; }
+  #doc-content pre, #doc-content code, #doc-content kbd {
+    font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  #doc-content pre { color: #13283b; border-color: #c8d6e3; border-left: 4px solid #06705f; line-height: 1.65; }
+  #doc-content code:not(pre code) { color: #5b2fb8; background: #efe9fb; font-size: .875em; }
+  #doc-content table { font-size: .95em; }
+  #doc-content th { background: #e9f0f6; }
+  #doc-content th, #doc-content td, #doc-content blockquote, #doc-content hr { border-color: #c8d6e3; }
+  #doc-content .callout { background: #e9f0f6; border-left: 4px solid var(--note-color, #1f5fae); }
+  #doc-content .callout .callout-title { color: var(--note-color, #1f5fae); }
+  #doc-content .callout.ok { --note-color: #17723a; }
+  #doc-content .callout.warn { --note-color: #8a5c00; }
+  #doc-content .callout.danger { --note-color: #b8141a; }
+`;
+
 function updateStyles() {
+  const useLight = repoDocLight && !(htmlSource && htmlMode.value === 'original');
+  document.getElementById('preview-container').classList.toggle('repodoc-light', useLight);
   const css = `
     #doc-content {
       font-family: ${getVal('bodyFont')};
@@ -1052,6 +1094,7 @@ function updateStyles() {
     }
     #doc-content p { margin: 0 0 8px 0; }
     #doc-content ul, #doc-content ol { margin: 4px 0 8px 0; }
+    ${useLight ? repoDocStyles : ''}
   `;
   document.getElementById('dynamicStyles').textContent = css;
   if (htmlSource) updateHTMLStyles(css);

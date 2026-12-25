@@ -1116,13 +1116,43 @@ function prepareHTML(text) {
   const source = DOMPurify.sanitize(text, {
     WHOLE_DOCUMENT: true, RETURN_DOM: true,
     FORBID_TAGS: ['base','meta','link','iframe','object','embed','form','input','button','select','textarea','video','audio','source','canvas','template'],
+    // Removing a control alone would leave its label as stray document text.
+    ADD_FORBID_CONTENTS: ['button','select','textarea'],
     FORBID_ATTR: ['srcset','autofocus','contenteditable','popover','is','ping']
   });
   const body = source.querySelector('body');
   if (!body) throw new Error('Could not read the HTML document.');
   const notices = [];
+  // A theme replaces the author's page CSS, including its print exclusions.
+  // Remove navigation before stripping links. Keep article asides and notes.
+  body.querySelectorAll('nav, [role="navigation"], .toc, .toc-resize').forEach(el => {
+    if (!el.querySelector('main,article') && (el.matches('.toc,.toc-resize') ||
+        (body.querySelector('main,article') && !el.closest('main,article')))) el.remove();
+  });
+  for (const figure of body.querySelectorAll('figure, .diagram')) {
+    if (!figure.querySelector('svg')) continue;
+    if (figure.querySelector(':scope > .diagram-light svg')) {
+      figure.querySelectorAll(':scope > .diagram-dark').forEach(el => el.remove());
+    }
+    const legend = figure.nextElementSibling;
+    if (legend?.matches('.legend')) figure.append(legend);
+    for (const details of figure.querySelectorAll(':scope > details')) {
+      const title = details.querySelector('summary')?.textContent.trim();
+      if (/^(diagram|mermaid) source$/i.test(title)) details.remove();
+    }
+  }
+  // Keep table headings attached when WebKit moves a table to the next page.
+  for (const table of body.querySelectorAll('.table-wrap:has(table)')) {
+    const heading = table.previousElementSibling;
+    if (!heading?.matches('h2,h3,h4')) continue;
+    const group = document.createElement('div');
+    group.className = 'md2print-table';
+    heading.before(group);
+    group.append(heading, table);
+  }
   source.querySelectorAll('details').forEach(el => el.open = true);
-  if (/<(script|canvas)\b/i.test(text)) notices.push('Scripts disabled. Interactive content may be missing.');
+  if (/<script\b/i.test(text)) notices.push('For safety, MD2Print skips scripts in imported HTML. Content drawn by scripts may be missing.');
+  if (/<canvas\b/i.test(text)) notices.push('Canvas drawings need an embedded image to print.');
   if (/<link\b[^>]*stylesheet|@import\b|url\((?!\s*["']?(?:data:|#))/i.test(text)) notices.push('External styles and files are offline.');
   for (const node of source.querySelectorAll('img,image,use')) {
     const attr = ['src','href','xlink:href'].find(a => node.hasAttribute(a));
@@ -1153,16 +1183,44 @@ function renderHTML() {
   const doc = htmlSource.source.cloneNode(true);
   const sheet = document.createElement('style');
 
-  for (const style of doc.querySelectorAll('style')) {
-    if (style.closest('svg') && !original) {
-      // Keep embedded diagram styling local to the drawing.
-      style.textContent = '@scope (svg) {' + style.textContent + '}';
-      continue;
+  // Scope at the parent. Mermaid's #chart selectors must match the SVG
+  // root itself as well as the descendants that draw nodes and arrows.
+  if (!original) {
+    let index = 0;
+    for (const svg of doc.querySelectorAll('svg')) {
+      const styles = svg.querySelectorAll('style');
+      if (!styles.length || svg.parentElement.closest('svg')) continue;
+      const wrapper = document.createElement('span');
+      wrapper.dataset.chart = String(++index);
+      svg.before(wrapper);
+      wrapper.append(svg);
+      for (const style of styles) {
+        style.textContent = `@scope ([data-chart="${index}"]) {${style.textContent}}`;
+      }
     }
-    if (!original) { style.remove(); continue; }
+  }
+  for (const style of doc.querySelectorAll('style')) {
+    if (style.closest('svg')) continue;
+    if (!original && !doc.querySelector('.legend')) { style.remove(); continue; }
     // Imported page rules must not override the four user-selected margins.
     const parsed = new CSSStyleSheet();
     parsed.replaceSync(style.textContent);
+    if (!original) {
+      // The legend is part of the drawing. Keep its swatches and the colour
+      // variables they reference without restoring the page typography.
+      const legendRules = [];
+      for (const rule of parsed.cssRules) {
+        if (rule.selectorText === ':root') {
+          for (const key of rule.style) {
+            if (key.startsWith('--')) legendRules.push('.legend {' + key + ':' + rule.style.getPropertyValue(key) + '}');
+          }
+        } else if (rule.selectorText?.split(',').every(sel => /^\s*\.(legend|swatch)\b/.test(sel))) {
+          legendRules.push(rule.cssText);
+        }
+      }
+      style.textContent = legendRules.join('\n');
+      continue;
+    }
     style.textContent = [...parsed.cssRules].filter(rule=>rule.type !== CSSRule.PAGE_RULE)
       .map(rule=>rule.cssText.replace(/:root\b/g,'html')).join('\n');
   }
@@ -1192,6 +1250,16 @@ function updateHTMLStyles(css) {
     head {display:none!important}
     body {overflow-wrap:anywhere}
     img,svg {max-width:100%;height:auto}
+    figure.diagram {display:block;box-sizing:border-box;
+      margin:1em 0;padding:0;overflow:visible;break-inside:avoid}
+    .diagram-light:has(svg), .diagram-dark:has(svg) {display:block!important}
+    figure .legend {display:flex;flex-wrap:wrap;justify-content:center;gap:.5em 1em;margin:.5em 0 0}
+    figure .legend > span {display:inline-block}
+    .table-wrap {overflow:visible}
+    .md2print-table, :not(.md2print-table) > .table-wrap {break-inside:avoid}
+    span[data-chart] {display:contents}
+    /* Allow for figure margins, caption spacing and two lines of legend. */
+    figure.diagram svg {display:block;margin:auto;max-height:calc(${getPageContentHeight()}px - 4em - 2lh)}
     table {max-width:100%}
     pre {white-space:pre-wrap!important;overflow-wrap:anywhere;overflow:visible!important}
     h1,h2,h3,h4,h5,h6 {break-after:avoid}

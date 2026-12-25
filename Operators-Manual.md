@@ -241,7 +241,7 @@ Launch **MD2Print.app**. When you open a document or change a setting, WebKit la
 - The source path prints above the document on the first page. Home folders appear as `~/`. This line is independent of the repeating filename header. When a browser supplies only the filename, no source path is printed.
 - Scroll or use **Previous** and **Next** to inspect each page.
 - **Fit Page** shows the entire sheet. **Width** enlarges the page for reading. Zoom only changes the view.
-- Click **Save PDF** or press **Cmd+S** to write the displayed document directly.
+- Click **Save PDF** or press **Cmd+S** to write the displayed document directly. The save dialog starts in the original file’s folder and suggests the same name with a PDF extension. You can choose another destination.
 - Click **Print** or press **Cmd+P** to open the print dialog for the same PDF. Use US Letter paper and check printer scaling.
 
 ### Printing from a browser

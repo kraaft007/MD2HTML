@@ -1171,7 +1171,7 @@ function queuePDF(labels) {
     await Promise.allSettled([...tree.querySelectorAll('img')].map(img => img.decode()));
     await document.fonts.ready;
     if (version === revision) mac.postMessage({
-      action:'render',version,fileVersion,name:currentFilename,labels
+      action:'render',version,fileVersion,name:currentFilename,sourcePath:currentSourcePath,labels
     });
   }, 180);
 }

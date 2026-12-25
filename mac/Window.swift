@@ -232,10 +232,11 @@ final class Formatter: NSObject, WKUIDelegate, WKNavigationDelegate, WKScriptMes
 
     func save() {
         guard let preview = preview else { NSSound.beep(); return }
-        saveData(preview.bytes, name: preview.name)
+        saveData(preview.bytes, name: preview.name, directory: preview.saveDirectory)
     }
-    private func saveData(_ bytes: Data, name: String) {
+    private func saveData(_ bytes: Data, name: String, directory: URL? = nil) {
         let panel = NSSavePanel()
+        if let directory = directory { panel.directoryURL = directory }
         panel.nameFieldStringValue = name
         panel.allowedContentTypes = name.hasSuffix(".pdf") ? [.pdf] : [.json]
         panel.beginSheetModal(for: window) { response in

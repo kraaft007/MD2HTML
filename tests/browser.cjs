@@ -58,8 +58,39 @@ const diagramCLI = out + '/diagram.print.html';
 run('python3','-B','md2print.py','tests/diagram.html','--no-open','-o',diagramCLI);
 
 async function checkDiagram(page) {
+  const nodes = Array.from({length:5}, (_,i) =>
+    `<g class="node"><text x="10" y="${30+i*60}">Row ${i}</text></g>`).join('');
+  const chart = `<figure class="diagram"><svg class="flowchart" id="tall" viewBox="0 0 100 300">
+    ${nodes}</svg><figcaption>Key</figcaption></figure>`;
+  await page.setInputFiles('#fileInput',{name:'chart.html',mimeType:'text/html',buffer:Buffer.from(chart)});
+  const split = page.locator('#splitDiagrams');
+  const parts = page.locator('#html-preview .flow-part');
+  await split.waitFor();
+  assert.equal(await split.isChecked(),false);
+  assert.equal(await parts.count(),0);
+  await split.check();
+  for (const mode of ['original','theme']) {
+    await page.selectOption('#htmlMode',mode);
+    assert.deepEqual(await parts.evaluateAll(rows=>rows.map(row=>
+      [...row.querySelectorAll('text,figcaption')].map(item=>item.textContent)
+    )), [['Row 0','Row 1'],['Row 2'],['Row 3','Row 4','Key']]);
+  }
   await page.setInputFiles('#fileInput','tests/diagram.html');
   await page.locator('#html-preview #flow-light').waitFor();
+  assert.equal(await split.isChecked(),false);
+  assert.equal(await split.isVisible(),false);
+  await page.locator('.theme-chip',{hasText:'Default'}).click();
+  const brief = page.locator('#html-preview .brief');
+  for (const media of ['screen', 'print']) {
+    await page.emulateMedia({media});
+    assert.deepEqual(await brief.evaluate(box=>{
+      const css = getComputedStyle(box);
+      const title = getComputedStyle(box.querySelector('.callout-title'));
+      return [css.backgroundColor,css.borderTopColor,css.borderTopWidth,css.borderRadius,
+        css.padding,title.color,title.fontWeight];
+    }), ['rgb(233, 240, 246)','rgb(6, 112, 95)','2px','10px','16px 20px','rgb(6, 112, 95)','600']);
+  }
+  await page.emulateMedia({media:null});
   for (const mode of ['theme','original','cli']) {
     if (mode === 'cli') await page.goto(url(diagramCLI));
     else await page.selectOption('#htmlMode',mode);

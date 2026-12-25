@@ -22,7 +22,13 @@ class NativePreview(unittest.TestCase):
             rows = [f'ROW-{n:03}' for n in range(180)]
             table = '<table>' + ''.join(f'<tr><td>{row}</td></tr>' for row in rows) + '</table>'
             source = output / 'Printer #1.html'
-            content = (ROOT / 'tests/diagram.html').read_text().replace('</main>', table + '</main>')
+            nodes = ''.join(
+                f'<g class="node" transform="translate(0 {i*105})">'
+                f'<rect width="130" height="75" fill="white" stroke="teal"/>'
+                f'<text x="10" y="45">Stage-{i}</text></g>' for i in range(7))
+            chart = ('<figure class="diagram"><svg id="stages" class="flowchart" width="130" '
+                     'viewBox="0 0 130 720">' + nodes + '</svg></figure><p class="legend">Stage key</p>')
+            content = (ROOT / 'tests/diagram.html').read_text().replace('</main>', chart + table + '</main>')
             source.write_text(content)
             subprocess.run([binary, source, output], cwd=ROOT, timeout=45, check=True)
             self.assertEqual(source.read_text(), content)
@@ -32,11 +38,16 @@ class NativePreview(unittest.TestCase):
                 text = subprocess.check_output(['pdftotext', '-layout', pdf, '-'], text=True)
                 return [p.strip() for p in text.split('\f') if p.strip()]
 
-            original, larger, note = (pages(i) for i in range(3))
+            original, split, larger, note = (pages(i) for i in range(4))
+            for doc in (original, split):
+                self.assertEqual(re.findall(r'Stage-\d', ' '.join(doc)), [f'Stage-{i}' for i in range(7)])
+                self.assertTrue(any('Stage-6' in page and 'Stage key' in page for page in doc))
+            self.assertEqual(sum('Stage-' in page for page in original), 1)
+            self.assertEqual(sum('Stage-' in page for page in split), 2)
             self.assertGreater(len(original), 1)
             self.assertGreater(len(larger), len(original))
             source_line = 'Source: ' + str(source).replace(str(Path.home()) + '/', '~/', 1)
-            for doc in (original, larger):
+            for doc in (original, split, larger):
                 self.assertIn(source_line, doc[0])
                 self.assertLess(doc[0].index(source_line), doc[0].index('Printed article'))
                 self.assertEqual(sum(page.count('Source:') for page in doc), 1)

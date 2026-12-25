@@ -140,6 +140,11 @@ body {
 </style>
 <style id="documentStyles">
 /* --- DOCUMENT STYLES (screen preview) --- */
+#doc-content .brief {
+    margin:0 0 1em;background:#e9f0f6;border:2px solid #06705f;border-radius:10px;padding:16px 20px;
+  }
+#doc-content .brief .callout-title {color:#06705f;font-weight:600;margin-bottom:.3em}
+#doc-content .brief > :last-child {margin-bottom:0}
 #doc-content h1 { page-break-after: avoid; }
 #doc-content h2 { page-break-after: avoid; }
 #doc-content h3 { page-break-after: avoid; }
@@ -244,6 +249,9 @@ body {
       <option value="original">Keep Original</option>
     </select></label>
     <p id="modeHint"></p>
+    <div id="diagramOption" hidden>
+      <label><input id="splitDiagrams" type="checkbox"> Allow page breaks between diagram rows</label>
+    </div>
   </div>
   <div role="status" id="loadMessage"></div>
   <!-- === THEMES === -->
@@ -755,7 +763,7 @@ function wireEvents() {
     } else updateStyles();
   };
   for (const input of inputs) {
-    if (input !== htmlMode && input.type !== 'file') {
+    if (input !== htmlMode && input.id !== 'splitDiagrams' && input.type !== 'file') {
       input.addEventListener('change', changeStyle);
       input.addEventListener('input', changeStyle);
     }
@@ -809,6 +817,7 @@ function displayFile(filename, path, text) {
   const isHTML = /\.html?$/i.test(filename);
   const prepared = isHTML ? prepareHTML(text) : null;
   fileVersion++;
+  document.getElementById('splitDiagrams').checked = false;
   document.title = filename + ' — MD2Print';
   currentFilename = filename;
   updateSourcePath(path);
@@ -896,6 +905,62 @@ function prepareHTML(text) {
   return {source, notice:[...new Set(notices)].join(' ')};
 }
 
+// Use SVG coordinates to find gaps between rows. Browser pagination decides
+// which of those gaps to use. Never cut through a node, label or cluster.
+function allowFlowchartBreaks(root) {
+  for (const figure of root.querySelectorAll('figure.diagram')) {
+    const svg = figure.querySelector('svg.flowchart[id]');
+    if (!svg || figure.querySelectorAll('svg').length !== 1) continue;
+    if (svg.querySelectorAll('.node').length < 4) continue;
+    const box = svg.viewBox.baseVal, matrix = svg.getScreenCTM();
+    if (!box.width || !box.height || !matrix || matrix.d <= 0 || matrix.b || matrix.c) continue;
+    const protectedItems = '.node,.edgeLabel,.cluster,text,foreignObject';
+    const spans = [...svg.querySelectorAll(protectedItems)].map(item => {
+      const rect = item.getBoundingClientRect();
+      return {top:(rect.top-matrix.f)/matrix.d, bottom:(rect.bottom-matrix.f)/matrix.d};
+    });
+    const gaps = [];
+    let bottom = box.y;
+    for (const row of [...spans].sort((a,b)=>a.top-b.top)) {
+      if (row.bottom <= row.top) continue;
+      if (bottom > box.y && row.top > bottom) gaps.push((bottom + row.top) / 2);
+      bottom = Math.max(bottom,row.bottom);
+    }
+    // Leave two rows at either end. A short or horizontal chart stays whole.
+    if (gaps.length < 3) continue;
+    const cuts = [box.y,...gaps.slice(1,-1),box.y+box.height];
+    if (cuts[1] <= box.y || cuts[cuts.length-2] >= box.y+box.height) continue;
+    const group = document.createElement('div');
+    group.id = svg.id; // Mermaid's shared #chart selectors apply to all parts.
+    for (let i=1; i<cuts.length; i++) {
+      const top = cuts[i-1], end = cuts[i];
+      const strip = svg.cloneNode(true);
+      strip.removeAttribute('id');
+      strip.setAttribute('viewBox',[box.x,top,box.width,end-top].join(' '));
+      strip.style.width = box.width + 'px';
+      strip.style.height = 'auto';
+      strip.style.maxHeight = 'none';
+      strip.style.overflow = 'hidden';
+      // Clipping alone would leave duplicate searchable labels in the PDF.
+      strip.querySelectorAll(protectedItems).forEach((item,index)=>{
+        const span = spans[index];
+        if (span.bottom <= top || span.top >= end) item.remove();
+      });
+      if (i > 1) {
+        strip.querySelectorAll('style,defs,marker,linearGradient,radialGradient').forEach(el=>el.remove());
+        strip.querySelectorAll('.flowchart-link[id]').forEach(el=>el.removeAttribute('id'));
+      }
+      const part = document.createElement('div');
+      part.className = 'flow-part';
+      part.append(strip);
+      group.append(part);
+      if (i === cuts.length - 1) part.append(...figure.querySelectorAll(':scope > .legend, :scope > figcaption'));
+    }
+    figure.classList.add('split-flow');
+    svg.replaceWith(group);
+  }
+}
+
 function renderHTML() {
   const original = htmlMode.value === 'original';
   const doc = htmlSource.source.cloneNode(true);
@@ -957,6 +1022,9 @@ function renderHTML() {
     ? 'Original styling. Pick a theme or edit text settings to restyle.'
     : 'Print styling. Embedded diagrams keep their colours.';
   updateStyles();
+  document.getElementById('diagramOption').hidden = ![...doc.querySelectorAll('figure.diagram svg.flowchart[id]')]
+    .some(svg=>svg.querySelectorAll('.node').length >= 4);
+  if (document.getElementById('splitDiagrams').checked) allowFlowchartBreaks(doc);
 }
 
 function updateHTMLStyles(css) {
@@ -971,6 +1039,8 @@ function updateHTMLStyles(css) {
     figure.diagram {display:block;box-sizing:border-box;
       margin:1em 0;padding:0;overflow:visible;break-inside:avoid}
     .diagram-light:has(svg), .diagram-dark:has(svg) {display:block!important}
+    figure.diagram.split-flow {break-inside:auto!important}
+    .flow-part, .brief {break-inside:avoid}
     figure .legend {display:flex;flex-wrap:wrap;justify-content:center;gap:.5em 1em;margin:.5em 0 0}
     figure .legend > span {display:inline-block}
     .table-wrap {overflow:visible}
@@ -987,6 +1057,7 @@ function updateHTMLStyles(css) {
   `;
 }
 htmlMode.onchange = renderHTML;
+document.getElementById('splitDiagrams').onchange = renderHTML;
 
 
 function loadFile(file) {

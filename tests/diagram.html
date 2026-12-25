@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flow test</title>
+<style>
+  :root {--key-colour:#06705f}
+  .legend .swatch {display:inline-block;width:10px;height:10px}
+  .swatch.step {background:var(--key-colour)}
+  .diagram-dark {display:none}
+  @media print { .toc, .diagram details.source {display:none} }
+</style>
+</head>
+<body>
+<button hidden>Toggle appearance</button>
+<nav class="toc"><a href="#body">Sidebar link</a></nav>
+<main id="body">
+  <h1>Printed article</h1>
+  <aside>Keep this note</aside>
+  <figure class="diagram">
+    <div class="diagram-light">
+      <svg id="flow-light" viewBox="0 0 200 110" width="200" class="flowchart">
+        <style>
+          #flow-light .node rect {fill:#e9f0f6;stroke:#06705f}
+          #flow-light .label text {fill:#13212e;text-anchor:middle}
+          #flow-light .flowchart-link {stroke:#4b6075;fill:none}
+        </style>
+        <g class="node"><rect x="20" y="2" width="160" height="52"/>
+          <g class="label"><text x="100" y="30">Process</text></g>
+        </g>
+        <path class="flowchart-link" d="M100,54L100,108"/>
+      </svg>
+    </div>
+    <div class="diagram-dark"><svg viewBox="0 0 200 110"><text>Duplicate</text></svg></div>
+    <details class="source"><summary>Diagram source</summary><pre>flowchart TB</pre></details>
+    <details><summary>Reading guide</summary><pre>Keep example</pre></details>
+    <figcaption>Keep caption</figcaption>
+  </figure>
+  <p class="legend"><span><span class="swatch step"></span>Step key</span></p>
+  <details><summary>Extra data</summary><p>Keep these details</p></details>
+  <figure class="diagram"><div class="diagram-dark"><svg viewBox="0 0 200 30"><text y="20">Only drawing</text></svg></div></figure>
+</main>
+</body>
+</html>

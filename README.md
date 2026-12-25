@@ -10,7 +10,9 @@ Open **web/index.html** directly or launch **MD2Print**. Choose **Open Markdown 
 - **Keep Original** uses the file’s embedded styles. Switch back at any time. Changing a text control also returns to Apply Theme.
 - **Print / Save as PDF** opens the print dialog. Use Letter paper. Chrome supports the custom page labels. In Safari enable the browser’s own headers and footers for page numbers. The on-screen lines are estimates.
 
-Scripts and external loads are disabled for HTML imports. Use embedded images or static diagrams. A chart drawn by JavaScript may be absent. The source file is left intact.
+MD2Print skips scripts in imported files and blocks external loads. The original file stays intact. Embed images and export Mermaid diagrams as inline SVG before importing. Diagrams that need JavaScript to draw them may be absent.
+
+For documents with a sidebar, MD2Print omits navigation marked as a table of contents (`.toc`). When a figure provides both light and dark diagram variants, it prints the light version once and leaves out the diagram source listing.
 
 ## Quick Start
 

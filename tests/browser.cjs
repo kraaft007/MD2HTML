@@ -54,6 +54,40 @@ async function pdf(page, name, label) {
   console.log(name, pages.length,'pages,',rows.length,'rows in order, labels and left margin verified');
 }
 
+const diagramCLI = out + '/diagram.print.html';
+run('python3','-B','md2print.py','tests/diagram.html','--no-open','-o',diagramCLI);
+
+async function checkDiagram(page) {
+  await page.setInputFiles('#fileInput','tests/diagram.html');
+  await page.locator('#html-preview #flow-light').waitFor();
+  for (const mode of ['theme','original','cli']) {
+    if (mode === 'cli') await page.goto(url(diagramCLI));
+    else await page.selectOption('#htmlMode',mode);
+    await page.emulateMedia({media:'print'});
+    const result = await page.evaluate(()=>{
+      const doc = document.querySelector('#html-preview')?.shadowRoot || document;
+      const style = selector => getComputedStyle(doc.querySelector(selector));
+      return {
+        text:doc.querySelector('body').innerText,
+        key:style('.legend .swatch').backgroundColor,
+        only:style('figure:last-of-type .diagram-dark').display,
+        fill:style('.node rect').fill,
+        anchor:style('.label text').textAnchor,
+        arrow:style('.flowchart-link').stroke
+      };
+    });
+    assert.equal(result.only,'block');
+    assert.equal(result.key,'rgb(6, 112, 95)');
+    assert.equal(result.fill,'rgb(233, 240, 246)');
+    assert.equal(result.anchor,'middle');
+    assert.equal(result.arrow,'rgb(75, 96, 117)');
+    assert.match(result.text,/^Printed article/);
+    assert.doesNotMatch(result.text,/Sidebar link|Diagram source|Toggle appearance|Duplicate/);
+    for (const entry of ['Keep this note','Keep caption','Keep these details','Keep example','Step key']) assert(result.text.includes(entry),mode + ' missing ' + entry);
+    await page.emulateMedia({media:null});
+  }
+}
+
 async function check(engine) {
   const browser=await engine.launch();
   try {
@@ -73,6 +107,7 @@ async function check(engine) {
     await page.setInputFiles('#fileInput',input);
     await heading.waitFor();
     assert.equal(await heading.innerText(),'First marker');
+    assert.match(await page.innerText('#loadMessage'),/skips scripts in imported HTML/);
     assert.match(await page.innerText('#loadMessage'),/Missing image/);
     assert.equal(await page.locator('#html-preview svg circle').count(),1);
     assert.equal(await page.locator('#html-preview img').evaluate(e=>e.naturalWidth),1);
@@ -120,6 +155,7 @@ async function check(engine) {
     await page.setInputFiles('#fileInput','examples/Guide-Lessons1.md');
     await page.locator('#doc-content h1').first().waitFor();
     assert.equal(await page.isVisible('#htmlMode'),false);
+    await checkDiagram(page);
     await page.goto(url(generated));
     await heading.waitFor();
     assert.equal(await heading.innerText(),'First marker');

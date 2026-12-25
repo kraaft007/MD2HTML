@@ -47,6 +47,17 @@ class HtmlInput(unittest.TestCase):
         for token in ('color:purple', 'font-size:20px', '**Hi**'):
             self.assertIn(token, page)
 
+    def test_print_diagram(self):
+        self.file.write_bytes((ROOT/'tests/diagram.html').read_bytes())
+        for flags in [(), ('--keep-original',)]:
+            result = self.run_cli(*flags)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            page = self.file.with_suffix('.print.html').read_text()
+            self.assertNotIn('Sidebar link', page)
+            for token in ('#flow-light .node rect', 'class="node"', 'Keep this note',
+                          'Keep these details', 'Keep caption', 'Only drawing'):
+                self.assertIn(token, page)
+
     def test_no_overwrite(self):
         self.file.write_text('<p>Original</p>')
         result = self.run_cli('-o', str(self.file))

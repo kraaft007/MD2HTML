@@ -124,6 +124,7 @@ class PrintDocument(HTMLParser):
         self.svg = 0
         self.body_attrs = ''
         self.in_style = False
+        self.details = []
 
     def handle_starttag(self, tag, attrs):
         if self.skip:
@@ -131,12 +132,14 @@ class PrintDocument(HTMLParser):
                 self.skip.append(tag)
             return
         values = dict(attrs)
+        classes = set((values.get('class') or '').split())
         if tag == 'script':
-            self.warnings.add('Scripts disabled. Interactive content may be missing.')
+            self.warnings.add('For safety, MD2Print skips scripts in imported HTML. Content drawn by scripts may be missing.')
         if tag == 'link' and 'stylesheet' in (values.get('rel') or ''):
             self.warnings.add('External stylesheets are disabled.')
         if (tag in ('script', 'iframe', 'object', 'template', 'button', 'select', 'textarea')
                 or (tag == 'title' and not self.svg)
+                or (tag in ('nav', 'aside', 'div') and classes & {'toc', 'toc-resize'})
                 or (tag == 'div' and values.get('class') in ('print-header', 'print-footer'))):
             self.skip.append(tag)
             return
@@ -163,12 +166,15 @@ class PrintDocument(HTMLParser):
                     continue
             elif name in ('class', 'style', 'width', 'height', 'id', 'bgcolor', 'color'):
                 if not self.original and not self.svg and tag != 'img' and name != 'id':
-                    continue
+                    if name != 'class' or not classes & {'diagram', 'diagram-light', 'diagram-dark', 'legend', 'swatch'}:
+                        continue
             elif name not in self.ATTRS:
                 continue
             safe.append(f' {name}="{html.escape(value, quote=True)}"')
-        if tag == 'details' and 'open' not in values:
-            safe.append(' open')
+        if tag == 'details':
+            self.details.append(len(self.parts))
+            if 'open' not in values:
+                safe.append(' open')
         if tag == 'body':
             self.body_attrs = ''.join(safe)
             return
@@ -183,6 +189,13 @@ class PrintDocument(HTMLParser):
             self.in_style = False
         if tag == 'svg' and self.svg:
             self.svg -= 1
+        if tag == 'summary' and self.details:
+            start = self.details[-1]
+            label = ''.join(self.parts[start+1:]).strip()
+            if re.fullmatch(r'<summary[^>]*>\s*(diagram|mermaid) source\s*', label, re.I):
+                self.parts[start] = self.parts[start][:-1] + ' data-diagram-source>'
+        if tag == 'details' and self.details:
+            self.details.pop()
         if tag in self.TAGS and tag not in ('img', 'col', 'br', 'wbr', 'hr'):
             self.parts.append(f'</{tag}>')
 
@@ -193,6 +206,13 @@ class PrintDocument(HTMLParser):
             if self.original or self.svg:
                 # Never allow a style end tag to be created by serialization.
                 self.styles.append(data.replace('<', r'\3c '))
+            elif '.swatch' in data:
+                # Keep simple swatch rules and root colour tokens local to the key.
+                for block in re.findall(r':root\s*\{([^{}]*)\}', data):
+                    for key, colour in re.findall(r'(--[\w-]+)\s*:\s*(#[\da-fA-F]+)\b', block):
+                        self.styles.append(f'.legend {{{key}:{colour}}}')
+                for selector, rule in re.findall(r'((?:\.legend\s+)?\.swatch[\w.-]*)\s*\{([^{}]*)\}', data):
+                    self.styles.append(f'.legend {selector.split()[-1]} {{{rule}}}'.replace('<', r'\3c '))
         else:
             self.parts.append(html.escape(data, quote=False))
 
@@ -389,6 +409,12 @@ def build_html(body_html: str, theme: dict, filename: str,
 <style>
 body {{ overflow-wrap:anywhere }}
 img,svg {{max-width:100%}}
+figure.diagram {{margin:1em 0;padding:0;overflow:visible;break-inside:avoid}}
+figure.diagram svg {{display:block;margin:auto;height:auto;max-height:calc({11-t['margin_top']-t['margin_bottom']}in - 4em - 2lh)}}
+.diagram-light:has(svg), .diagram-dark:has(svg) {{display:block!important}}
+.diagram:has(> .diagram-light svg) > .diagram-dark,
+.diagram:has(svg) > details[data-diagram-source] {{display:none!important}}
+.diagram + .legend {{display:flex;flex-wrap:wrap;justify-content:center;gap:.5em 1em;break-before:avoid}}
 @media print {{
   body {{margin:0!important; padding:0!important}}
   pre {{white-space:pre-wrap!important;overflow-wrap:anywhere}}

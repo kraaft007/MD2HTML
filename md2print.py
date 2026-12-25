@@ -20,6 +20,7 @@ from html.parser import HTMLParser
 import html
 import re
 import sys
+import unicodedata
 import webbrowser
 from datetime import datetime
 from pathlib import Path
@@ -29,6 +30,7 @@ from pathlib import Path
 # ============================================================
 THEMES = {
     "default": {
+        "thought_bubble": True,
         "body_font": "'-apple-system', 'Segoe UI', sans-serif",
         "body_size": 11, "body_color": "#222222", "body_line_height": 1.5,
         "h1_font": "'-apple-system', 'Segoe UI', sans-serif",
@@ -99,6 +101,20 @@ THEMES = {
 # ============================================================
 #  MARKDOWN → HTML CONVERTER (pure Python, no dependencies)
 # ============================================================
+def number_attribute(markup):
+    """Match keepTableNumbersTogether in the editor, including inline formatting."""
+    if re.search(r'<(?:br|img|svg|table)\b', markup, re.I):
+        return ''
+    value = ''.join(html.unescape(re.sub(r'<[^>]*>', '', markup)).split())
+    if value.startswith('(') and value.endswith(')'):
+        value = value[1:-1]
+    # Normalize currency symbols without requiring a third-party regex library.
+    value = ''.join('$' if unicodedata.category(c) == 'Sc' else c for c in value)
+    if re.fullmatch(r'(?:[+−-]?\$?|\$[+−-])(?:\d+(?:[.,’\x27]\d+)*|[.,]\d+)(?:[eE][+−-]?\d+)?[%‰$]?', value):
+        return ' data-md2print-number'
+    return ''
+
+
 class PrintDocument(HTMLParser):
     """Rebuild static document elements. Never emit raw input tags or event handlers."""
 
@@ -125,6 +141,14 @@ class PrintDocument(HTMLParser):
         self.body_attrs = ''
         self.in_style = False
         self.details = []
+        self.cell_start = None
+
+    def finish_cell(self):
+        if self.cell_start is not None:
+            start = self.cell_start
+            attribute = number_attribute(''.join(self.parts[start+1:]))
+            self.parts[start] = self.parts[start][:-1] + attribute + '>'
+            self.cell_start = None
 
     def handle_starttag(self, tag, attrs):
         if self.skip:
@@ -166,7 +190,7 @@ class PrintDocument(HTMLParser):
                     continue
             elif name in ('class', 'style', 'width', 'height', 'id', 'bgcolor', 'color'):
                 if not self.original and not self.svg and tag != 'img' and name != 'id':
-                    if name != 'class' or not classes & {'diagram', 'diagram-light', 'diagram-dark', 'legend', 'swatch'}:
+                    if name != 'class' or not classes & {'diagram', 'diagram-light', 'diagram-dark', 'legend', 'swatch', 'nod'}:
                         continue
             elif name not in self.ATTRS:
                 continue
@@ -178,6 +202,12 @@ class PrintDocument(HTMLParser):
         if tag == 'body':
             self.body_attrs = ''.join(safe)
             return
+        if tag == 'table':
+            self.cell_start = None  # A cell containing another table is not a number.
+        if tag in ('th', 'td', 'tr'):
+            self.finish_cell()  # HTML permits omitted cell end tags.
+        if tag in ('th', 'td'):
+            self.cell_start = len(self.parts)
         self.parts.append(f"<{tag}{''.join(safe)}>")
 
     def handle_endtag(self, tag):
@@ -187,6 +217,8 @@ class PrintDocument(HTMLParser):
             return
         if tag == 'style':
             self.in_style = False
+        if tag in ('th', 'td', 'tr', 'table'):
+            self.finish_cell()
         if tag == 'svg' and self.svg:
             self.svg -= 1
         if tag == 'summary' and self.details:
@@ -293,13 +325,15 @@ def md_to_html(md_text: str) -> str:
             i += 2  # skip separator
             out.append('<table><thead><tr>')
             for h in headers:
-                out.append(f'<th>{inline(h)}</th>')
+                label = inline(h)
+                out.append(f'<th{number_attribute(label)}>{label}</th>')
             out.append('</tr></thead><tbody>')
             while i < len(lines) and '|' in lines[i] and lines[i].strip():
                 cells = [c.strip() for c in lines[i].strip().strip('|').split('|')]
                 out.append('<tr>')
                 for c in cells:
-                    out.append(f'<td>{inline(c)}</td>')
+                    value = inline(c)
+                    out.append(f'<td{number_attribute(value)}>{value}</td>')
                 out.append('</tr>')
                 i += 1
             out.append('</tbody></table>')
@@ -397,6 +431,20 @@ def build_html(body_html: str, theme: dict, filename: str,
     if encoded:
         boxes.append('@top-left {content:" ";background:url(data:image/png;base64,' + encoded + ') left center / auto 18px no-repeat}')
 
+    thought_bubble = """
+.nod {
+  position:relative;background:#e9f0f6;border:1.5px solid #4b6075;
+  border-radius:22px;padding:12px 18px;font-size:.9em;line-height:1.6;
+  margin:44px 0 1.2em;break-inside:avoid;
+}
+.nod > :last-child {margin-bottom:0}
+.nod::before, .nod::after {
+  content:"";position:absolute;background:inherit;border:inherit;border-radius:50%;
+}
+.nod::before {width:16px;height:16px;left:36px;top:-25px}
+.nod::after {width:9px;height:9px;left:24px;top:-39px}
+""" if t.get('thought_bubble') else ''
+
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -408,6 +456,9 @@ def build_html(body_html: str, theme: dict, filename: str,
 </style>
 <style>
 body {{ overflow-wrap:anywhere }}
+table:has([data-md2print-number]) {{table-layout:auto!important}}
+th, th * {{overflow-wrap:break-word!important;word-break:normal!important}}
+[data-md2print-number], [data-md2print-number] * {{white-space:nowrap!important;word-break:normal!important}}
 img,svg {{max-width:100%}}
 figure.diagram {{margin:1em 0;padding:0;overflow:visible;break-inside:avoid}}
 figure.diagram svg {{display:block;margin:auto;height:auto;max-height:calc({11-t['margin_top']-t['margin_bottom']}in - 4em - 2lh)}}
@@ -517,6 +568,7 @@ th, td {{
   text-align: left;
 }}
 th {{ background: #f6f8fa; font-weight: 600; }}
+{thought_bubble}
 
 /* Misc */
 hr {{ border: none; border-top: 2px solid #ddd; margin: 16px 0; }}

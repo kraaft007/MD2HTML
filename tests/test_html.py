@@ -32,11 +32,23 @@ class HtmlInput(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         page = self.file.with_suffix('.print.html').read_text()
         self.assertEqual(page.lower().count('<body'), 1)
-        for token in ('Café', '**literal**', '<td>42</td>', '<circle', '#1b4332', '0.75in', 'counter(pages)'):
+        for token in ('Café', '**literal**', '<td data-md2print-number>42</td>', '<circle', '#1b4332', '0.75in', 'counter(pages)'):
             self.assertIn(token, page)
         for token in ('purple', 'color:red', '<script', 'onerror=', 'src="x"'):
             self.assertNotIn(token, page)
         self.assertEqual(self.file.read_text(), SAMPLE)
+
+    def test_table_number_detection(self):
+        self.file.write_text(
+            '<table><tr><td>Items<td><strong>2,196</strong><td>−2.75 %<td>1&#8239;234,56'
+            '<td>($8,900.00)<td>93% agreement<td>12<br>34<td>Part 34</tr></table>')
+        for flags in [(), ('--keep-original',)]:
+            result = self.run_cli(*flags)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            page = self.file.with_suffix('.print.html').read_text()
+            self.assertEqual(page.count('<td data-md2print-number>'), 4)
+            for text in ('Items', '93% agreement', '12<br>34', 'Part 34'):
+                self.assertIn('<td>' + text, page)
 
     def test_original_fragment(self):
         self.file = self.file.with_suffix('.htm')

@@ -34,7 +34,7 @@ THEMES = {
         "body_font": "'-apple-system', 'Segoe UI', sans-serif",
         "body_size": 11, "body_color": "#222222", "body_line_height": 1.5,
         "h1_font": "'-apple-system', 'Segoe UI', sans-serif",
-        "h1_size": 22, "h1_color": "#1a1a2e", "h1_margin": 8,
+        "h1_size": 22, "h1_color": "#4a6cf7", "h1_margin": 8,
         "h2_font": "'-apple-system', 'Segoe UI', sans-serif",
         "h2_size": 16, "h2_color": "#2d3748", "h2_margin": 6,
         "h3_font": "'-apple-system', 'Segoe UI', sans-serif",

@@ -55,6 +55,7 @@ class ConverterCLI(unittest.TestCase):
         self.source.write_text("# Parts\n\n| Item | Qty |\n| --- | --- |\n| Bolt | 3 |\n", encoding="utf-8")
         result = self.convert()
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(self.default_output.read_text(), r"\bh1\s*\{[^}]*\bcolor: #4a6cf7;")
         elements = DocumentText(self.default_output).elements
         self.assertIn(("h1", "Parts"), elements)
         self.assertEqual([text for tag, text in elements if tag == "th"], ["Item", "Qty"])

@@ -28,7 +28,11 @@ class NativePreview(unittest.TestCase):
                 f'<text x="10" y="45">Stage-{i}</text></g>' for i in range(7))
             chart = ('<figure class="diagram"><svg id="stages" class="flowchart" width="130" '
                      'viewBox="0 0 130 720">' + nodes + '</svg></figure><p class="legend">Stage key</p>')
-            content = (ROOT / 'tests/diagram.html').read_text().replace('</main>', chart + table + '</main>')
+            counts = """<table><thead><tr><th>Category</th><th>Items</th><th>Shown at least once</th>
+                <th>Opened in work</th><th>Never shown or opened</th></tr></thead>
+                <tbody><tr><td>Reference documents</td><td>2,196</td><td>70%</td><td>14%</td><td>16%</td></tr>
+                <tr><td>All</td><td><strong>9,895</strong></td><td>38%</td><td>4%</td><td>46%</td></tr></tbody></table>"""
+            content = (ROOT / 'tests/diagram.html').read_text().replace('</main>', chart + table + counts + '</main>')
             source.write_text(content)
             subprocess.run([binary, source, output], cwd=ROOT, timeout=45, check=True)
             self.assertEqual(source.read_text(), content)
@@ -52,6 +56,8 @@ class NativePreview(unittest.TestCase):
                 self.assertLess(doc[0].index(source_line), doc[0].index('Printed article'))
                 self.assertEqual(sum(page.count('Source:') for page in doc), 1)
                 text = ' '.join(doc)
+                for value in ('Items', '2,196', '9,895', '70%', '46%'):
+                    self.assertEqual(text.count(value), 1, value)
                 self.assertEqual(re.findall(r'ROW-\d+', text), rows)
                 for label in ('Process', 'Keep caption', 'Keep example', 'Step key'):
                     self.assertIn(label, text)

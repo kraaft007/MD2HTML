@@ -166,7 +166,7 @@ body {
 #doc-content th, #doc-content td {
   border: 1px solid #d0d7de; padding: 6px 10px; text-align: left;
 }
-#doc-content th { background: #f6f8fa; font-weight: 600; }
+#doc-content th { background: #f6f8fa; font-weight: 600; overflow-wrap:break-word; word-break:normal; }
 #doc-content hr { border: none; border-top: 2px solid #ddd; margin: 20px 0; }
 #doc-content blockquote {
   border-left: 4px solid #ddd; margin: 12px 0; padding: 4px 16px; color: #555;
@@ -961,6 +961,19 @@ function allowFlowchartBreaks(root) {
   }
 }
 
+// Give auto-layout the full width of each number, even in mixed columns.
+// Leave prose and long links free to wrap. Recognize formatted amounts,
+// negative values, percentages and thousands separated by spaces.
+function keepTableNumbersTogether(root) {
+  const number = /^(?:[+−-]?\p{Sc}?|\p{Sc}[+−-])(?:\d+(?:[.,'’]\d+)*|[.,]\d+)(?:[eE][+−-]?\d+)?[%‰\p{Sc}]?$/u;
+  for (const cell of root.querySelectorAll('td,th')) {
+    const value = cell.textContent.replace(/\s+/g,'').replace(/^\((.+)\)$/,'$1');
+    if (number.test(value) && !cell.querySelector('br,table,img,svg')) {
+      cell.style.setProperty('white-space','nowrap','important');
+    }
+  }
+}
+
 function renderHTML() {
   const original = htmlMode.value === 'original';
   const doc = htmlSource.source.cloneNode(true);
@@ -1014,6 +1027,7 @@ function renderHTML() {
       for (const attr of ['style','color','bgcolor','face','size','background','width','height']) el.removeAttribute(attr);
     }
   }
+  keepTableNumbersTogether(doc);
   // The containing preview boundary keeps document layout separate from the controls.
   htmlRoot.replaceChildren(doc, sheet);
   htmlHost.scrollTop = 0;
@@ -1049,6 +1063,7 @@ function updateHTMLStyles(css) {
     /* Allow for figure margins, caption spacing and two lines of legend. */
     figure.diagram svg {display:block;margin:auto;max-height:calc(${getPageContentHeight()}px - 4em - 2lh)}
     table {max-width:100%}
+    th {overflow-wrap:break-word;word-break:normal}
     pre {white-space:pre-wrap!important;overflow-wrap:anywhere;overflow:visible!important}
     h1,h2,h3,h4,h5,h6 {break-after:avoid}
     img,svg,pre,tr,li,figure {break-inside:avoid}
@@ -1098,6 +1113,7 @@ function renderMarkdown() {
   content.replaceChildren(DOMPurify.sanitize(html, {
     RETURN_DOM_FRAGMENT: true, FORBID_TAGS:['style','form','input','button']
   }));
+  keepTableNumbersTogether(content);
 
   updateStyles();
 }

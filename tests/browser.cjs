@@ -57,6 +57,36 @@ async function pdf(page, name, label) {
 const diagramCLI = out + '/diagram.print.html';
 run('python3','-B','md2print.py','tests/diagram.html','--no-open','-o',diagramCLI);
 
+async function checkNumbers(page) {
+  const headers = ['Category','Items','Shown at least once','Opened in work','Never shown or opened'];
+  const data = [['Reference documents','2,196','70%','14%','16%'],
+    ['All','9,895','−2.75 %','1 234,56','($8,900.00)']];
+  const html = '<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
+    data.map(row=>'<tr>'+row.map(v=>'<td><strong>'+v+'</strong></td>').join('')+'</tr>').join('')+'</tbody></table>';
+  const md = [headers,headers.map(()=>'---'),...data].map(row=>'| '+row.join(' | ')+' |').join('\n');
+  for (const [ext,source] of [['html',html],['md',md]]) {
+    await page.setInputFiles('#fileInput',{name:'counts.'+ext,mimeType:'text/plain',buffer:Buffer.from(source)});
+    const table = page.locator((ext==='md'?'#doc-content':'#html-preview')+' table').first();
+    await table.locator('th',{hasText:'Items'}).waitFor();
+    for (const mode of ext==='md'?['theme']:['theme','original']) {
+      if (ext==='html') await page.selectOption('#htmlMode',mode);
+      for (const media of ['screen','print']) {
+        await page.emulateMedia({media});
+        const broken = await table.evaluate(t=>{
+          const cells = t.querySelectorAll('th:nth-child(2),td:not(:first-child)');
+          const range = document.createRange();
+          return [...cells].filter(cell=>{
+            range.selectNodeContents(cell.querySelector('strong') || cell);
+            return range.getClientRects().length !== 1 || cell.scrollWidth > cell.clientWidth;
+          }).map(cell=>cell.textContent);
+        });
+        assert.deepEqual(broken,[],[ext,mode,media].join(' '));
+      }
+      await page.emulateMedia({media:null});
+    }
+  }
+}
+
 async function checkDiagram(page) {
   const nodes = Array.from({length:5}, (_,i) =>
     `<g class="node"><text x="10" y="${30+i*60}">Row ${i}</text></g>`).join('');
@@ -186,6 +216,7 @@ async function check(engine) {
     await page.setInputFiles('#fileInput','examples/Guide-Lessons1.md');
     await page.locator('#doc-content h1').first().waitFor();
     assert.equal(await page.isVisible('#htmlMode'),false);
+    await checkNumbers(page);
     await checkDiagram(page);
     await page.goto(url(generated));
     await heading.waitFor();

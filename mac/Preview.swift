@@ -8,6 +8,7 @@ struct Preview {
     let document: PDFDocument
     let name: String
     let fileVersion: Int
+    let saveDirectory: URL?
 
     init(raw: Data, request: [String: Any]) throws {
         guard let source = PDFDocument(data: raw), source.pageCount > 0,
@@ -22,6 +23,13 @@ struct Preview {
         self.document = pdf
         self.name = (name as NSString).deletingPathExtension + ".pdf"
         self.fileVersion = fileVersion
+        // Carry the original absolute path with the rendered revision, independent
+        // of the abbreviated label printed on page one.
+        if let path = request["sourcePath"] as? String, path.hasPrefix("/") {
+            self.saveDirectory = URL(fileURLWithPath: path).deletingLastPathComponent()
+        } else {
+            self.saveDirectory = nil
+        }
     }
 
     // Draw labels in the already reserved @page margins, preserving vector text.

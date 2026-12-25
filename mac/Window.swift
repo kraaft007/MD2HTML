@@ -2,18 +2,33 @@ import AppKit
 import PDFKit
 import WebKit
 
+private func droppedFile(_ sender: NSDraggingInfo) -> URL? {
+    guard let path = sender.draggingPasteboard.string(forType: .fileURL),
+          let url = URL(string: path), url.isFileURL else { return nil }
+    return url
+}
+
+// A DOM drop gives the formatter only a basename. Capture the local file URL
+// on the initial drop zone just as we do on the PDF once a file is open.
+final class EditorView: WKWebView {
+    var openFile: ((URL) -> Void)?
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let point = convert(sender.draggingLocation, from: nil)
+        if point.x >= 320, let file = droppedFile(sender), let openFile = openFile {
+            openFile(file)
+            return true
+        }
+        return super.performDragOperation(sender)
+    }
+}
+
 final class PaperView: PDFView {
     var openFile: ((URL) -> Void)?
-    private func file(_ sender: NSDraggingInfo) -> URL? {
-        guard let path = sender.draggingPasteboard.string(forType: .fileURL),
-              let url = URL(string: path), url.isFileURL else { return nil }
-        return url
-    }
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        file(sender) == nil ? [] : .copy
+        droppedFile(sender) == nil ? [] : .copy
     }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let url = file(sender) else { return false }
+        guard let url = droppedFile(sender) else { return false }
         openFile?(url)
         return true
     }
@@ -21,7 +36,7 @@ final class PaperView: PDFView {
 
 final class Formatter: NSObject, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandler, NSWindowDelegate {
     let window: NSWindow
-    let web: WKWebView
+    let web: EditorView
     let pdf = PaperView()
     let status = NSTextField(labelWithString: "")
     let toolbar = NSStackView()
@@ -38,7 +53,7 @@ final class Formatter: NSObject, WKUIDelegate, WKNavigationDelegate, WKScriptMes
         let config = WKWebViewConfiguration()
         config.preferences.shouldPrintBackgrounds = true
         let frame = NSRect(x: 0, y: 0, width: 1180, height: 850)
-        web = WKWebView(frame: frame, configuration: config)
+        web = EditorView(frame: frame, configuration: config)
         renderer = Renderer(web)
         window = NSWindow(contentRect: frame, styleMask: [.titled,.closable,.resizable,.miniaturizable],
                           backing: .buffered, defer: false)
@@ -50,6 +65,7 @@ final class Formatter: NSObject, WKUIDelegate, WKNavigationDelegate, WKScriptMes
         window.center()
         let root = window.contentView!
         root.addSubview(web)
+        web.openFile = { [weak self] in self?.load($0) }
         web.autoresizingMask = [.width,.height]
         web.uiDelegate = self
         web.navigationDelegate = self
@@ -109,6 +125,13 @@ final class Formatter: NSObject, WKUIDelegate, WKNavigationDelegate, WKScriptMes
         if let file = initial { initial = nil; load(file) }
     }
 
+    func chooseFile() {
+        let panel = NSOpenPanel()
+        panel.beginSheetModal(for: window) { response in
+            if response == .OK, let file = panel.url { self.load(file) }
+        }
+    }
+
     func load(_ file: URL) {
         if !editorReady { initial = file; return }
         do {
@@ -142,6 +165,7 @@ final class Formatter: NSObject, WKUIDelegate, WKNavigationDelegate, WKScriptMes
             window.effectiveAppearance.performAsCurrentDrawingAppearance {
                 toolbar.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
             }
+        case "open": chooseFile()
         case "save": save()
         case "print": printPDF()
         case "themes":

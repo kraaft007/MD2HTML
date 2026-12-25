@@ -49,7 +49,7 @@ body {
 }
 #panel h2 { font-size: 18px; margin: 0 0 4px 0; color: var(--accent); }
 #panel h3 {
-  font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: #888;
+  font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; color: #06705f;
   margin: 12px 0 4px 0; padding-top: 8px; border-top: 1px solid #eee;
 }
 #panel label { display: flex; align-items: center; gap: 6px; font-size: 12px; }
@@ -81,7 +81,7 @@ body {
 @media screen {
   :root.dark {--panel-bg:#17212f;--accent:#83a9ff}
   .dark #panel {color:#e5edf7;color-scheme:dark;border-color:#384557}
-  .dark #panel h3 {color:#bac9dc;border-color:#3a4859}
+  .dark #panel h3 {color:#5eead4;border-color:#3a4859}
   .dark #panel p:not(#loadMessage) {color:#bfd0e4!important}
   .dark #panel #sourcePathDisplay,.dark #htmlOptions {background:#232f42!important}
   .dark #panel #loadMessage {color:#ffbc84}
@@ -969,7 +969,9 @@ function keepTableNumbersTogether(root) {
   for (const cell of root.querySelectorAll('td,th')) {
     const value = cell.textContent.replace(/\s+/g,'').replace(/^\((.+)\)$/,'$1');
     if (number.test(value) && !cell.querySelector('br,table,img,svg')) {
+      cell.setAttribute('data-md2print-number','');
       cell.style.setProperty('white-space','nowrap','important');
+      cell.closest('table')?.style.setProperty('table-layout','auto','important');
     }
   }
 }
@@ -1063,7 +1065,8 @@ function updateHTMLStyles(css) {
     /* Allow for figure margins, caption spacing and two lines of legend. */
     figure.diagram svg {display:block;margin:auto;max-height:calc(${getPageContentHeight()}px - 4em - 2lh)}
     table {max-width:100%}
-    th {overflow-wrap:break-word;word-break:normal}
+    th, th * {overflow-wrap:break-word!important;word-break:normal!important}
+    [data-md2print-number] * {white-space:nowrap!important;word-break:normal!important}
     pre {white-space:pre-wrap!important;overflow-wrap:anywhere;overflow:visible!important}
     h1,h2,h3,h4,h5,h6 {break-after:avoid}
     img,svg,pre,tr,li,figure {break-inside:avoid}
@@ -1145,6 +1148,18 @@ const repoDocStyles = `
   #doc-content .callout.ok { --note-color: #17723a; }
   #doc-content .callout.warn { --note-color: #8a5c00; }
   #doc-content .callout.danger { --note-color: #b8141a; }
+  /* Remember When thought bubbles. */
+  #doc-content .nod {
+    display:block;position:relative;background:#e9f0f6;border:1.5px solid #4b6075;
+    border-radius:22px;padding:12px 18px;font-size:.9em;line-height:1.6;
+    margin:44px 0 1.2em;break-inside:avoid;
+  }
+  #doc-content .nod > :last-child {margin-bottom:0}
+  #doc-content .nod::before, #doc-content .nod::after {
+    content:"";position:absolute;box-sizing:border-box;background:inherit;border:inherit;border-radius:50%;
+  }
+  #doc-content .nod::before {width:16px;height:16px;left:36px;top:-25px}
+  #doc-content .nod::after {width:9px;height:9px;left:24px;top:-39px}
 `;
 
 function updateStyles() {

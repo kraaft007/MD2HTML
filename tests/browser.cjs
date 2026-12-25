@@ -57,11 +57,32 @@ async function pdf(page, name, label) {
 const diagramCLI = out + '/diagram.print.html';
 run('python3','-B','md2print.py','tests/diagram.html','--no-open','-o',diagramCLI);
 
-async function checkNumbers(page) {
+async function checkNumberLayout(page,table,ext,mode) {
+  for (const media of ['screen','print']) {
+    await page.emulateMedia({media});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const broken = await table.evaluate(t=>{
+      const cells = t.querySelectorAll('th:nth-child(2),td:not(:first-child)');
+      const range = document.createRange();
+      return [...cells].filter(cell=>{
+        range.selectNodeContents(cell.querySelector('strong') || cell);
+        return range.getClientRects().length !== 1 || cell.scrollWidth > cell.clientWidth;
+      }).map(cell=>cell.textContent);
+    });
+    assert.deepEqual(broken,[],[ext,mode,media].join(' '));
+  }
+  await page.emulateMedia({media:null});
+}
+
+async function checkNumbers(page,browser) {
+  // Exercise imported column widths and wrapping on nested formatting.
+  const style = `<style>table{width:100%;table-layout:fixed!important}
+    table th:nth-child(2){width:22px}
+    table th, table td strong{overflow-wrap:anywhere;word-break:break-all;white-space:normal}</style>`;
   const headers = ['Category','Items','Shown at least once','Opened in work','Never shown or opened'];
   const data = [['Reference documents','2,196','70%','14%','16%'],
     ['All','9,895','−2.75 %','1 234,56','($8,900.00)']];
-  const html = '<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
+  const html = style+'<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
     data.map(row=>'<tr>'+row.map(v=>'<td><strong>'+v+'</strong></td>').join('')+'</tr>').join('')+'</tbody></table>';
   const md = [headers,headers.map(()=>'---'),...data].map(row=>'| '+row.join(' | ')+' |').join('\n');
   for (const [ext,source] of [['html',html],['md',md]]) {
@@ -70,21 +91,28 @@ async function checkNumbers(page) {
     await table.locator('th',{hasText:'Items'}).waitFor();
     for (const mode of ext==='md'?['theme']:['theme','original']) {
       if (ext==='html') await page.selectOption('#htmlMode',mode);
-      for (const media of ['screen','print']) {
-        await page.emulateMedia({media});
-        const broken = await table.evaluate(t=>{
-          const cells = t.querySelectorAll('th:nth-child(2),td:not(:first-child)');
-          const range = document.createRange();
-          return [...cells].filter(cell=>{
-            range.selectNodeContents(cell.querySelector('strong') || cell);
-            return range.getClientRects().length !== 1 || cell.scrollWidth > cell.clientWidth;
-          }).map(cell=>cell.textContent);
-        });
-        assert.deepEqual(broken,[],[ext,mode,media].join(' '));
-      }
-      await page.emulateMedia({media:null});
+      await checkNumberLayout(page,table,ext,mode);
+      const sourcePath = out+'/counts.'+ext;
+      const target = sourcePath+'-'+mode+'.html';
+      writeFileSync(sourcePath,source);
+      run('python3','-B','md2print.py',sourcePath,'--no-open','-o',target,...(mode==='original'?['--keep-original']:[]));
+      const converted = await browser.newPage({viewport:{width:720,height:960}});
+      await converted.goto(url(target));
+      await checkNumberLayout(converted,converted.locator('table'),ext,'converter '+mode);
+      await converted.close();
     }
   }
+}
+
+async function checkSidebar(page) {
+  const dark = await page.locator('html').evaluate(el=>el.classList.contains('dark'));
+  const headings = await page.locator('#panel h3').evaluateAll(nodes=>nodes.map(node=>{
+    const css = getComputedStyle(node);
+    return [css.color,css.fontWeight,css.textTransform];
+  }));
+  assert.equal(headings.length,10);
+  for (const heading of headings)
+    assert.deepEqual(heading,[dark?'rgb(94, 234, 212)':'rgb(6, 112, 95)','700','uppercase']);
 }
 
 async function checkDiagram(page) {
@@ -125,6 +153,14 @@ async function checkDiagram(page) {
     if (mode === 'cli') await page.goto(url(diagramCLI));
     else await page.selectOption('#htmlMode',mode);
     await page.emulateMedia({media:'print'});
+    if (mode !== 'original') {
+      const bubble = page.locator(mode === 'cli' ? '.nod' : '#html-preview .nod');
+      assert.deepEqual(await bubble.evaluate(el=>{
+        const css = getComputedStyle(el);
+        return [css.backgroundColor,css.borderTopColor,css.borderRadius,css.padding,
+          getComputedStyle(el,'::before').width,getComputedStyle(el,'::after').width];
+      }),['rgb(233, 240, 246)','rgb(75, 96, 117)','22px','12px 18px','16px','9px']);
+    }
     const result = await page.evaluate(()=>{
       const doc = document.querySelector('#html-preview')?.shadowRoot || document;
       const style = selector => getComputedStyle(doc.querySelector(selector));
@@ -161,9 +197,11 @@ async function check(engine) {
     await page.goto(url('web/index.html'));
     const heading=page.locator('#html-preview h1').first();
     const colour=()=>heading.evaluate(el=>getComputedStyle(el).color);
+    await checkSidebar(page);
     const initialMode = await page.innerText('#modeSwitch');
     await page.click('#modeSwitch');
     await page.reload();
+    await checkSidebar(page);
     assert.notEqual(await page.innerText('#modeSwitch'), initialMode);
     await page.setInputFiles('#fileInput',input);
     await heading.waitFor();
@@ -216,7 +254,7 @@ async function check(engine) {
     await page.setInputFiles('#fileInput','examples/Guide-Lessons1.md');
     await page.locator('#doc-content h1').first().waitFor();
     assert.equal(await page.isVisible('#htmlMode'),false);
-    await checkNumbers(page);
+    await checkNumbers(page,browser);
     await checkDiagram(page);
     await page.goto(url(generated));
     await heading.waitFor();
